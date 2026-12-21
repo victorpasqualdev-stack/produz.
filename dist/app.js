@@ -1,0 +1,625 @@
+(function () {
+  "use strict";
+
+  const storageKey = "produz-events";
+  const budget = window.ProduzBudget;
+  const content = document.getElementById("content");
+  const toast = document.getElementById("toast");
+  const locations = ["P12 Jurerê", "Milk Club"];
+  const statuses = ["Em planejamento", "Em produção", "Finalizado"];
+  const steps = ["Evento", "Line-up", "Efeitos e técnicos", "Setup", "Revisão"];
+  const equipmentOptions = ["CDJ-3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE", "Xone:96", "Microfone"];
+  const monthNames = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+  const dateFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const demoRecords = [{
+    id: "d1",
+    name: "Sunset Jurerê",
+    date: "2026-12-27",
+    start: "22:00",
+    end: "06:00",
+    place: locations[0],
+    producer: "Equipe de produção",
+    status: statuses[1],
+    demo: true,
+    line: [["Abertura", "22:00", "00:30"], ["Atração principal", "00:30", "03:30"]],
+    fx: ["Máquina de CO₂", "Stadium Shot"],
+    setup: ["CDJ-3000 × 4", "DJM-A9", "RMX-1000"],
+  }, {
+    id: "d2",
+    name: "Milk Sessions",
+    date: "2027-01-04",
+    start: "23:00",
+    end: "07:00",
+    place: locations[1],
+    producer: "Equipe de produção",
+    status: statuses[0],
+    demo: true,
+  }];
+
+  let toastTimer;
+  let locationFilter = "";
+  let query = "";
+  let eventScope = "";
+  let wizard = null;
+  let storageWarning = "";
+  let records = loadRecords();
+
+  function escapeHTML(value) {
+    const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+    return String(value ?? "").replace(/[&<>"']/g, (character) => entities[character]);
+  }
+
+  function searchable(value) {
+    return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  }
+
+  function isoDate(value) {
+    if (typeof value !== "string") return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+    const match = searchable(value).match(/^(\d{1,2})\s+(?:de\s+)?([a-z]{3})[a-z.]*\s+(?:de\s+)?(\d{4})$/);
+    if (!match) return "";
+    const month = monthNames.indexOf(match[2]) + 1;
+    if (!month) return "";
+    return [match[3], String(month).padStart(2, "0"), match[1].padStart(2, "0")].join("-");
+  }
+
+  function displayDate(value) {
+    const iso = isoDate(value);
+    const date = new Date(iso + "T12:00:00Z");
+    return iso && !Number.isNaN(date.getTime()) ? dateFormat.format(date) : (value || "Data a definir");
+  }
+
+  function todayInBrazil() {
+    const parts = new Intl.DateTimeFormat("en", {
+      timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+    }).formatToParts();
+    return ["year", "month", "day"].map((part) => parts.find((item) => item.type === part).value).join("-");
+  }
+
+  function normalizeEquipment(items) {
+    const entries = new Map();
+    for (const item of Array.isArray(items) ? items : []) {
+      const match = typeof item === "string" && item.match(/^(.*?)\s*×\s*(\d+)$/);
+      const name = String(match ? match[1] : (typeof item === "string" ? item : item?.name || "")).trim();
+      const rawQuantity = Number(match ? match[2] : (typeof item === "string" ? 1 : item?.quantity));
+      if (!name || !Number.isInteger(rawQuantity) || rawQuantity < 1) continue;
+      const key = searchable(name);
+      const previous = entries.get(key);
+      entries.set(key, { name: previous?.name || name, quantity: Math.min(999, rawQuantity + (previous?.quantity || 0)) });
+    }
+    return Array.from(entries.values());
+  }
+
+  function normalizeRecord(record) {
+    const fx = Array.isArray(record.fx) ? record.fx.filter((item) => typeof item === "string") : [];
+    const otherFx = Array.isArray(record.otherFx) ? record.otherFx : fx.filter((item) =>
+      !/co\s*2|stadium shot|papel picado|laser/i.test(item.normalize("NFKD")));
+    const line = Array.isArray(record.line) ? record.line.filter((item) =>
+      Array.isArray(item) && item.length >= 3).map((item) => item.slice(0, 3).map(String)) : [];
+    return {
+      id: String(record.id || ""),
+      name: String(record.name || ""),
+      date: isoDate(record.date) || String(record.date || ""),
+      start: String(record.start || ""),
+      end: String(record.end || ""),
+      place: locations.includes(record.place) ? record.place : locations[0],
+      producer: String(record.producer || ""),
+      phone: String(record.phone || ""),
+      group: String(record.group || ""),
+      status: statuses.includes(record.status) ? record.status : statuses[0],
+      line,
+      otherFx: otherFx.filter((item) => typeof item === "string"),
+      budget: budget.normalizeBudget(record.budget, fx),
+      setup: normalizeEquipment(record.setup),
+      demo: record.demo === true || /^d[12]$/.test(String(record.id)),
+    };
+  }
+
+  function loadRecords() {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw === null) return demoRecords.map(normalizeRecord);
+      const saved = JSON.parse(raw);
+      if (!Array.isArray(saved)) throw new Error("Formato inesperado");
+      return saved.filter((item) => item && typeof item === "object" && item.id).map(normalizeRecord);
+    } catch {
+      storageWarning = "Não foi possível ler os eventos salvos neste navegador.";
+      return [];
+    }
+  }
+
+  function blankRecord() {
+    return normalizeRecord({ place: locations[0], status: statuses[0], budget: budget.defaultBudget() });
+  }
+
+  function showToast(message) {
+    clearTimeout(toastTimer);
+    toast.textContent = message;
+    toast.hidden = false;
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 3800);
+  }
+
+  function eventHref(record, edit = false) {
+    return "#evento/" + encodeURIComponent(record.id) + (edit ? "/editar" : "");
+  }
+
+  function renderRoute(focus = true) {
+    const hash = location.hash.slice(1);
+    const match = hash.match(/^evento\/([^/]+)(\/editar)?$/);
+    let record;
+    if (match) {
+      try { record = records.find((item) => item.id === decodeURIComponent(match[1])); } catch {}
+    }
+
+    if (hash === "novo" || (record && match[2])) {
+      if (wizard?.key !== hash) {
+        wizard = { key: hash, step: 0, record: record ? normalizeRecord(record) : blankRecord(), artistIndex: -1 };
+      }
+      renderEditor();
+    } else {
+      wizard = null;
+      if (record) renderDetails(record);
+      else renderHome(Boolean(match));
+    }
+
+    for (const nav of document.querySelectorAll("[data-nav]")) {
+      const active = nav.dataset.nav === (wizard ? "new" : "events");
+      nav.classList.toggle("active", active);
+      if (active) nav.setAttribute("aria-current", "page");
+      else nav.removeAttribute("aria-current");
+    }
+    if (focus) focusHeading();
+  }
+
+  function focusHeading() {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    content.querySelector("h1")?.focus({ preventScroll: true });
+  }
+
+  function amount(cents) {
+    return currency.format(cents / 100);
+  }
+
+  function statusBadge(record) {
+    const statusClass = ["planned", "production", "finished"][statuses.indexOf(record.status)];
+    return '<span class="badge ' + statusClass + '">' + escapeHTML(record.status) + "</span>";
+  }
+
+  function options(values, selected) {
+    return values.map((value) => '<option' + (value === selected ? ' selected' : '') + '>' +
+      escapeHTML(value) + '</option>').join("");
+  }
+
+  function dashboardMetric(label, value, glyph) {
+    return '<div class="metric"><span class="metric-icon" aria-hidden="true">' + glyph +
+      '</span><div><span class="metric-label">' + label +
+      '</span><strong class="metric-value">' + value + '</strong></div></div>';
+  }
+
+  function upcoming(record, today = todayInBrazil()) {
+    const overnight = record.end && record.start && record.end < record.start;
+    const startsOn = isoDate(record.date);
+    if (!startsOn || record.status === statuses[2]) return false;
+    if (!overnight) return startsOn >= today;
+    const endDay = new Date(startsOn + "T12:00:00Z");
+    endDay.setUTCDate(endDay.getUTCDate() + 1);
+    return !Number.isNaN(endDay.getTime()) && endDay.toISOString().slice(0, 10) >= today;
+  }
+
+  function renderHome(missingRecord) {
+    const actual = records.filter((record) => !record.demo);
+    const today = todayInBrazil();
+    content.innerHTML = [
+      '<section class="hero"><div><span class="eyebrow">Agenda de produção</span>',
+      '<h1 tabindex="-1">Eventos</h1><p class="lede">Planeje o line-up, acompanhe os custos e organize o setup de cada produção.</p></div>',
+      '<a class="button primary" href="#novo"><span aria-hidden="true">＋</span> Novo evento</a></section>',
+      '<div class="metrics">',
+      dashboardMetric("Eventos cadastrados", actual.length, "▦"),
+      dashboardMetric("Próximos eventos", actual.filter((record) => upcoming(record, today)).length, "◷"),
+      dashboardMetric("Em produção", actual.filter((record) => record.status === statuses[1]).length, "◉"),
+      '</div>',
+      missingRecord ? '<p class="notice">Este evento não está salvo neste navegador.</p>' : '',
+      storageWarning ? '<p class="notice">' + escapeHTML(storageWarning) + '</p>' : '',
+      '<section aria-labelledby="agenda-heading"><div class="section-bar"><div class="section-copy">',
+      '<h2 id="agenda-heading">Minha agenda</h2><p id="event-count" class="muted" aria-live="polite"></p></div>',
+      '<div class="filters"><input class="search-field" type="search" id="event-search" aria-label="Buscar eventos" placeholder="Buscar evento…" value="' + escapeHTML(query) + '">',
+      '<select id="event-location" aria-label="Filtrar por local"><option value="">Todos os locais</option>' + options(locations, locationFilter) + '</select>',
+      '<select id="event-scope" aria-label="Filtrar por período"><option value="">Todos os eventos</option>' +
+        '<option value="upcoming"' + (eventScope === "upcoming" ? " selected" : "") + '>Próximos</option>' +
+        '<option value="finished"' + (eventScope === "finished" ? " selected" : "") + '>Finalizados</option></select></div></div>',
+      '<div class="event-grid" id="event-list"></div></section>',
+    ].join("");
+    renderEventList();
+  }
+
+  function renderEventList() {
+    const today = todayInBrazil();
+    const term = searchable(query.trim());
+    const filtered = records.filter((record) =>
+      (!locationFilter || record.place === locationFilter) &&
+      (!term || searchable([record.name, record.place, record.producer].join(" ")).includes(term)) &&
+      (!eventScope || (eventScope === "upcoming" ? upcoming(record, today) : record.status === statuses[2])));
+    filtered.sort((first, second) => Number(first.demo) - Number(second.demo) ||
+      Number(upcoming(second, today)) - Number(upcoming(first, today)) ||
+      (upcoming(first, today) ? 1 : -1) * (first.date + first.start).localeCompare(second.date + second.start));
+    document.getElementById("event-count").textContent = filtered.length + (filtered.length === 1 ? " evento" : " eventos");
+    document.getElementById("event-list").innerHTML = filtered.length
+      ? filtered.map(eventCard).join("")
+      : '<div class="empty"><h3>Nenhum evento encontrado</h3><p>' +
+        (query || locationFilter || eventScope ? "Ajuste os filtros para ver mais eventos." : "Crie um novo evento para começar sua agenda.") + '</p></div>';
+  }
+
+  function timeRange(start, end) {
+    return escapeHTML(start) + "–" + escapeHTML(end) + (end < start ? " (+1 dia)" : "");
+  }
+
+  function eventCard(record) {
+    const total = budget.calculateBudget(record.budget);
+    return '<a class="event-card" href="' + eventHref(record) + '">' +
+      '<div class="event-card-top"><span class="event-date">' + escapeHTML(displayDate(record.date)) +
+      '</span>' + statusBadge(record) + '</div><h3>' + escapeHTML(record.name) + '</h3>' +
+      '<div class="event-meta"><span>' + escapeHTML(record.place) + '</span><span>' + timeRange(record.start, record.end) +
+      '</span></div><div class="event-card-foot"><span>' +
+      (record.demo ? "Evento de exemplo" : record.line.length + (record.line.length === 1 ? " atração" : " atrações")) +
+      '</span><strong>' + (total.pendingCo2 ? "Subtotal " : "") + amount(total.subtotalCents) + '</strong></div></a>';
+  }
+
+  function panel(title, body, extra = "") {
+    return '<section class="panel"><div class="panel-heading"><h2>' + title + '</h2>' + extra + '</div>' + body + '</section>';
+  }
+
+  function infoList(rows) {
+    return '<dl class="info-list">' + rows.map(([key, value]) =>
+      '<div class="info-row"><dt>' + key + '</dt><dd>' + value + '</dd></div>').join("") + '</dl>';
+  }
+
+  function groupUrl(raw) {
+    try {
+      const url = new URL(raw);
+      return url.origin === "https://chat.whatsapp.com" && !url.username && !url.password &&
+        /^\/[a-zA-Z0-9_-]+\/?$/.test(url.pathname) ? url.href : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function phoneNumber(raw) {
+    const digits = raw.replace(/\D/g, "");
+    if (!raw.startsWith("+") && (digits.length === 10 || digits.length === 11)) return "55" + digits;
+    return /^[1-9]\d{9,14}$/.test(digits) ? digits : "";
+  }
+
+  function timeInMinutes(time) {
+    const [hour, minute] = time.split(":").map(Number);
+    return hour * 60 + minute;
+  }
+
+  function timelinePosition(record, time) {
+    const minute = timeInMinutes(time);
+    const midnightCrossing = record.end < record.start && minute < timeInMinutes(record.start);
+    return minute + (midnightCrossing ? 1440 : 0);
+  }
+
+  function orderedLine(record) {
+    return record.line.map((item, index) => ({ item, index })).sort((a, b) =>
+      timelinePosition(record, a.item[1]) - timelinePosition(record, b.item[1]));
+  }
+
+  function lineList(record, editable = false) {
+    if (!record.line.length) return '<p class="muted">Nenhuma atração cadastrada.</p>';
+    return '<ul class="item-list">' + orderedLine(record).map(({item, index}) =>
+      '<li class="item-row"><div class="item-main"><strong>' + escapeHTML(item[0]) + '</strong><small>' +
+      timeRange(item[1], item[2]) + '</small></div>' + (editable
+        ? '<div class="item-actions"><button class="button quiet" type="button" data-action="edit-artist" data-index="' + index +
+          '">Editar</button><button class="button quiet" type="button" data-action="remove-artist" data-index="' + index + '">Remover</button></div>'
+        : '') + '</li>').join("") + '</ul>';
+  }
+
+  function equipmentList(record) {
+    if (!record.setup.length) return '<p class="muted">Nenhum equipamento cadastrado.</p>';
+    return '<ul class="item-list">' + record.setup.map(({name, quantity}) =>
+      '<li class="item-row"><div class="item-main"><strong>' + escapeHTML(name) + '</strong></div><span>' +
+      quantity + '×</span></li>').join("") + '</ul>';
+  }
+
+  function otherEffects(record) {
+    if (!record.otherFx.length) return "";
+    return '<p class="field-note">Outros efeitos registrados: ' + record.otherFx.map(escapeHTML).join(", ") + '</p>';
+  }
+
+  function overview(record) {
+    return infoList([
+      ["Data", escapeHTML(displayDate(record.date))],
+      ["Horário", timeRange(record.start, record.end)],
+      ["Local", escapeHTML(record.place)],
+      ["Responsável", escapeHTML(record.producer)],
+      ["Contato", escapeHTML(record.phone || "Não informado")],
+    ]);
+  }
+
+  function contacts(record) {
+    const group = groupUrl(record.group);
+    const phone = phoneNumber(record.phone);
+    return [
+      group ? '<a class="button primary" href="' + escapeHTML(group) + '" target="_blank" rel="noopener noreferrer">Abrir grupo no WhatsApp</a>' : '',
+      phone ? '<a class="button secondary" href="https://wa.me/' + phone + '" target="_blank" rel="noopener noreferrer">Falar com produtor</a>' : '',
+      !group && !phone ? '<p class="muted">Adicione o contato ou o link do grupo ao editar o evento.</p>' : '',
+    ].join("");
+  }
+
+  function renderDetails(record) {
+    content.innerHTML = [
+      '<header class="page-header"><a class="breadcrumb" href="#eventos">Todos os eventos</a>',
+      '<div class="page-heading"><div><div class="eyebrow">' + (record.demo ? "Evento de exemplo" : "Produção do evento") + '</div>',
+      '<h1 tabindex="-1">' + escapeHTML(record.name) + '</h1><p class="lede">' +
+      escapeHTML(record.place) + ' · ' + escapeHTML(displayDate(record.date)) + '</p></div>',
+      '<div class="heading-actions">' + statusBadge(record) + '<a class="button secondary" href="' +
+      eventHref(record, true) + '">Editar evento</a></div></div></header>',
+      '<div class="detail-grid"><div class="main-column">' +
+        panel("Line-up", lineList(record)) +
+        panel("Efeitos e técnicos", budget.renderBudgetSummary(record.budget) + otherEffects(record)) +
+        panel("Setup técnico", equipmentList(record)) +
+      '</div><aside class="aside-column">' +
+        panel("Dados do evento", overview(record)) +
+        panel("Comunicação", '<div class="contact-actions">' + contacts(record) + '</div>') +
+      '</aside></div>',
+    ].join("");
+  }
+
+  function inputField(label, name, value, attributes, wide = false) {
+    return '<div class="field' + (wide ? ' field-wide' : '') + '"><label for="' + name + '">' + label +
+      '</label><input id="' + name + '" name="' + name + '" value="' + escapeHTML(value) + '" ' + attributes + '></div>';
+  }
+
+  function selectField(label, name, values, current) {
+    return '<div class="field"><label for="' + name + '">' + label +
+      '</label><select id="' + name + '" name="' + name + '">' + options(values, current) + '</select></div>';
+  }
+
+  function eventFields(record) {
+    return '<div class="field-grid">' +
+      inputField("Nome do evento", "name", record.name, 'required maxlength="100" placeholder="Nome da produção"', true) +
+      inputField("Data", "date", isoDate(record.date), 'type="date" required') +
+      selectField("Local", "place", locations, record.place) +
+      inputField("Início", "start", record.start, 'type="time" required') +
+      inputField("Fim", "end", record.end, 'type="time" required') +
+      '<p class="field-note field-wide">Um horário de fim anterior ao início indica encerramento no dia seguinte.</p>' +
+      inputField("Produtor responsável", "producer", record.producer, 'required maxlength="100" placeholder="Nome completo"') +
+      inputField("Contato do produtor", "phone", record.phone, 'type="tel" maxlength="32" placeholder="(48) 99999-9999"') +
+      inputField("Link do grupo no WhatsApp", "group", record.group, 'type="url" maxlength="250" placeholder="https://chat.whatsapp.com/…"', true) +
+      selectField("Status do evento", "status", statuses, record.status) + '</div>';
+  }
+
+  function artistFields(record) {
+    const item = record.line[wizard.artistIndex] || ["", "", ""];
+    return lineList(record, true) + '<div class="field-grid">' +
+      inputField("Nome da atração", "artist", item[0], 'maxlength="100" placeholder="Artista ou apresentação"', true) +
+      inputField("Início da atração", "artistStart", item[1], 'type="time"') +
+      inputField("Fim da atração", "artistEnd", item[2], 'type="time"') +
+      '</div><div class="actions"><button class="button secondary" type="button" data-action="add-artist">' +
+      (wizard.artistIndex >= 0 ? "Salvar atração" : "Adicionar atração") + '</button>' +
+      (wizard.artistIndex >= 0 ? '<button class="button quiet" type="button" data-action="cancel-artist">Cancelar edição</button>' : '') + '</div>';
+  }
+
+  function equipmentFields(record) {
+    const names = [...equipmentOptions, ...record.setup.map((item) => item.name).filter((name) => !equipmentOptions.includes(name))];
+    return '<p class="muted">Informe a quantidade de cada equipamento. Use zero para retirar um item do setup.</p>' +
+      '<div class="equipment-grid">' + names.map((name, index) => {
+        const quantity = record.setup.find((item) => item.name === name)?.quantity || 0;
+        return '<div class="field"><label for="equipment-' + index + '">' + escapeHTML(name) +
+          '</label><input id="equipment-' + index + '" data-equipment="' + escapeHTML(name) +
+          '" type="number" inputmode="numeric" min="0" max="999" step="1" value="' + quantity + '"></div>';
+      }).join("") + '</div><div class="field-grid">' +
+      inputField("Outro equipamento", "customEquipment", "", 'maxlength="70" placeholder="Nome do equipamento"') +
+      inputField("Quantidade", "customQuantity", "", 'type="number" inputmode="numeric" min="1" max="999" step="1" placeholder="1"') +
+      '</div><div class="actions"><button class="button secondary" type="button" data-action="add-equipment">Adicionar equipamento</button></div>';
+  }
+
+  function reviewFields(record) {
+    return panel("Informações do evento", overview(record) + infoList([
+      ["Grupo do WhatsApp", groupUrl(record.group) ? "Link cadastrado" : "Não informado"],
+    ])) + panel("Line-up", lineList(record)) +
+      panel("Efeitos e técnicos", budget.renderBudgetSummary(record.budget) + otherEffects(record)) +
+      panel("Setup técnico", equipmentList(record));
+  }
+
+  function stepProgress() {
+    return '<ol class="step-list" aria-label="Etapas da produção">' + steps.map((label, index) => {
+      const active = index === wizard.step;
+      return '<li><button type="button" class="step-button' + (active ? " active" : "") +
+        '" data-action="step" data-index="' + index + '"' + (active ? ' aria-current="step"' : '') +
+        (index > wizard.step ? " disabled" : "") + '><span class="step-number">' +
+        (index < wizard.step ? "✓" : index + 1) + '</span><span class="step-caption">' + label + '</span></button></li>';
+    }).join("") + '</ol>';
+  }
+
+  function renderEditor() {
+    const { record, step } = wizard;
+    const total = budget.calculateBudget(record.budget);
+    const back = record.id ? eventHref(record) : "#eventos";
+    const stepTitle = ["Informações do evento", "Line-up e horários", "Efeitos e técnicos", "Equipamentos do setup", "Revisão do evento"][step];
+    const stepBody = [
+      () => eventFields(record),
+      () => artistFields(record),
+      () => budget.renderBudgetEditor(record.budget) + otherEffects(record),
+      () => equipmentFields(record),
+      () => reviewFields(record),
+    ][step]();
+    content.innerHTML = [
+      '<header class="page-header"><a class="breadcrumb" href="' + back + '">' +
+        (record.id ? "Voltar ao evento" : "Todos os eventos") + '</a>',
+      '<div class="page-heading"><div><div class="eyebrow">' + (record.id ? "Edição do evento" : "Novo evento") + '</div>',
+      '<h1 tabindex="-1">' + stepTitle + '</h1></div></div></header>',
+      stepProgress(),
+      '<div class="editor-grid"><form id="event-editor" class="main-column" novalidate>',
+      step === 4 ? stepBody : '<section class="panel">' + stepBody + '</section>',
+      '<p id="form-error" class="form-error" role="alert" hidden></p>',
+      '<div class="actions wizard-actions">',
+      step > 0 ? '<button class="button secondary" type="button" data-action="back">Voltar</button>' : '',
+      '<button class="button primary" type="submit">' +
+        (step === 4 ? (record.id ? "Salvar alterações" : "Finalizar evento") : "Continuar") + '</button></div></form>',
+      '<aside class="aside-column">' + panel("Resumo da produção", infoList([
+        ["Evento", escapeHTML(record.name || "A definir")],
+        ["Local", escapeHTML(record.place)],
+        ["Atrações", record.line.length],
+        ['<span data-aside-total-label>' + (total.pendingCo2 ? "Subtotal definido" : "Efeitos e técnicos") + '</span>',
+          '<strong data-aside-total>' + amount(total.subtotalCents) + '</strong>'],
+      ]) + '<p class="field-note">Os eventos ficam salvos neste navegador.</p>') + '</aside></div>',
+    ].join("");
+  }
+
+  function formError(message, field) {
+    const error = document.getElementById("form-error");
+    error.textContent = message;
+    error.hidden = !message;
+    field?.focus();
+    return false;
+  }
+
+  function readEventFields(form, validate) {
+    const record = wizard.record;
+    const keys = ["name", "date", "place", "start", "end", "producer", "phone", "group", "status"];
+    for (const key of keys) record[key] = form.elements[key].value.trim();
+    if (!validate) return true;
+    const required = keys.find((key) => form.elements[key].required && !record[key]);
+    if (required) return formError("Preencha os dados obrigatórios do evento.", form.elements[required]);
+    if (record.end === record.start) return formError("Informe um horário de fim diferente do início.", form.elements.end);
+    if (record.phone && !phoneNumber(record.phone)) return formError("Informe um telefone válido com DDD.", form.elements.phone);
+    if (record.group && !groupUrl(record.group)) {
+      return formError("Cole um link de convite do grupo que comece com https://chat.whatsapp.com/.", form.elements.group);
+    }
+    return true;
+  }
+
+  function artistFits(record, start, end) {
+    return timelinePosition(record, start) >= timeInMinutes(record.start) &&
+      timelinePosition(record, end) > timelinePosition(record, start) &&
+      timelinePosition(record, end) <= timelinePosition(record, record.end);
+  }
+
+  function readArtist(form, required) {
+    const item = ["artist", "artistStart", "artistEnd"].map((name) => form.elements[name].value.trim());
+    if (!required && wizard.artistIndex < 0 && item.every((value) => !value)) return true;
+    if (item.some((value) => !value)) return formError("Preencha o nome e os dois horários da atração.", form.elements.artist);
+    if (!artistFits(wizard.record, item[1], item[2])) {
+      return formError("A atração precisa iniciar e terminar dentro do horário do evento.", form.elements.artistStart);
+    }
+    if (wizard.artistIndex >= 0) wizard.record.line[wizard.artistIndex] = item;
+    else wizard.record.line.push(item);
+    wizard.artistIndex = -1;
+    return true;
+  }
+
+  function readSetup(form, validate, addCustom = false) {
+    const fields = Array.from(form.querySelectorAll("[data-equipment]"));
+    if (validate && fields.some((field) => !field.reportValidity())) return false;
+    const setup = normalizeEquipment(fields.map((field) => ({ name: field.dataset.equipment, quantity: Number(field.value) })));
+    const customName = form.elements.customEquipment;
+    const customQuantity = form.elements.customQuantity;
+    if (validate && (addCustom || customName.value.trim() || customQuantity.value)) {
+      if (!customName.value.trim()) return formError("Informe o nome do equipamento.", customName);
+      if (!customQuantity.reportValidity()) return false;
+      setup.push({ name: customName.value.trim(), quantity: Number(customQuantity.value || 1) });
+    }
+    wizard.record.setup = normalizeEquipment(setup);
+    return true;
+  }
+
+  function updateEditorBudget(form) {
+    wizard.record.budget = budget.updateBudgetEditor(form);
+    const total = budget.calculateBudget(wizard.record.budget);
+    content.querySelector("[data-aside-total-label]").textContent = total.pendingCo2 ? "Subtotal definido" : "Efeitos e técnicos";
+    content.querySelector("[data-aside-total]").textContent = amount(total.subtotalCents);
+  }
+
+  function moveStep(next, validate) {
+    const form = document.getElementById("event-editor");
+    formError("");
+    if (wizard.step === 0 && !readEventFields(form, validate)) return;
+    if (wizard.step === 1 && validate) {
+      if (!readArtist(form, false)) return;
+      if (wizard.record.line.some((item) => !artistFits(wizard.record, item[1], item[2]))) {
+        return formError("Revise as atrações que ficaram fora do horário do evento.");
+      }
+    }
+    if (wizard.step === 2) {
+      if (validate && !budget.validateBudgetEditor(form)) return;
+      updateEditorBudget(form);
+    }
+    if (wizard.step === 3 && !readSetup(form, validate)) return;
+    wizard.artistIndex = -1;
+    wizard.step = next;
+    renderEditor();
+    focusHeading();
+  }
+
+  function saveRecord() {
+    const record = wizard.record;
+    const edit = Boolean(record.id);
+    const saved = normalizeRecord({
+      ...record, id: record.id || ("e-" + (window.crypto?.randomUUID?.() || Date.now() + "-" + Math.random().toString(36).slice(2))),
+    });
+    const next = edit ? records.map((item) => item.id === saved.id ? saved : item) : [saved, ...records];
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      return formError("O navegador não conseguiu salvar o evento. Libere o armazenamento local e tente novamente.");
+    }
+    records = next;
+    storageWarning = "";
+    showToast(edit ? "Alterações salvas." : "Evento criado.");
+    location.hash = eventHref(saved);
+  }
+
+  content.addEventListener("submit", (event) => {
+    if (event.target.id !== "event-editor") return;
+    event.preventDefault();
+    if (wizard.step === steps.length - 1) saveRecord();
+    else moveStep(wizard.step + 1, true);
+  });
+
+  content.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action]");
+    if (!button || !wizard) return;
+    const { action } = button.dataset;
+    const index = Number(button.dataset.index);
+    const form = document.getElementById("event-editor");
+    formError("");
+    if (action === "back") return moveStep(wizard.step - 1, false);
+    if (action === "step" && index < wizard.step) return moveStep(index, false);
+    if (action === "step") return;
+
+    if (action === "add-artist" && !readArtist(form, true)) return;
+    if (action === "edit-artist") wizard.artistIndex = index;
+    if (action === "cancel-artist") wizard.artistIndex = -1;
+    if (action === "remove-artist") {
+      wizard.record.line.splice(index, 1);
+      wizard.artistIndex = -1;
+    }
+    if (action === "add-equipment" && !readSetup(form, true, true)) return;
+    renderEditor();
+    if (action.includes("artist")) document.getElementById("artist")?.focus();
+    if (action === "add-equipment") document.getElementById("customEquipment")?.focus();
+  });
+
+  content.addEventListener("input", (event) => {
+    if (event.target.id === "event-search") {
+      query = event.target.value;
+      renderEventList();
+    }
+    if (event.target.matches("[data-budget-field]")) updateEditorBudget(event.target.form);
+    if (wizard && event.target.form?.id === "event-editor") formError("");
+  });
+
+  content.addEventListener("change", (event) => {
+    if (event.target.id === "event-location") locationFilter = event.target.value;
+    else if (event.target.id === "event-scope") eventScope = event.target.value;
+    else if (event.target.matches("[data-budget-field]")) return updateEditorBudget(event.target.form);
+    else return;
+    renderEventList();
+  });
+
+  window.addEventListener("hashchange", () => renderRoute());
+  renderRoute(false);
+})();
