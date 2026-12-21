@@ -10,7 +10,9 @@
   const producers = ["Camila Spuldaro", "Victor Pasqual", "Camila Spuldaro & Victor Pasqual"];
   const statuses = ["Em planejamento", "Em produção", "Finalizado"];
   const steps = ["Evento", "Line-up", "Efeitos e técnicos", "Setup", "Revisão"];
-  const equipmentOptions = ["CDJ-3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE", "Xone:96", "Microfone"];
+  const equipmentOptions = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE", "DJM-900nxs2"];
+  const houseEquipment = ["CDJ 3000", "DJM-A9", "DJM-900nxs2"];
+  const workDjEquipment = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE"];
   const monthNames = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
   const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
   const dateFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -73,9 +75,10 @@
       const name = String(match ? match[1] : (typeof item === "string" ? item : item?.name || "")).trim();
       const rawQuantity = Number(match ? match[2] : (typeof item === "string" ? 1 : item?.quantity));
       if (!name || !Number.isInteger(rawQuantity) || rawQuantity < 1) continue;
-      const key = searchable(name);
+      const source = item && typeof item === "object" && item.source ? String(item.source) : "Equipamento da Casa";
+      const key = searchable(source + name);
       const previous = entries.get(key);
-      entries.set(key, { name: previous?.name || name, quantity: Math.min(999, rawQuantity + (previous?.quantity || 0)) });
+      entries.set(key, { name: previous?.name || name, source: previous?.source || source, quantity: Math.min(999, rawQuantity + (previous?.quantity || 0)) });
     }
     return Array.from(entries.values());
   }
@@ -333,8 +336,8 @@
 
   function equipmentList(record) {
     if (!record.setup.length) return '<p class="muted">Nenhum equipamento cadastrado.</p>';
-    return '<ul class="item-list">' + record.setup.map(({name, quantity}) =>
-      '<li class="item-row"><div class="item-main"><strong>' + escapeHTML(name) + '</strong></div><span>' +
+    return '<ul class="item-list">' + record.setup.map(({name, quantity, source}) =>
+      '<li class="item-row"><div class="item-main"><strong>' + escapeHTML(name) + '</strong><small>' + escapeHTML(source || '') + '</small></div><span>' +
       quantity + '×</span></li>').join("") + '</ul>';
   }
 
@@ -420,14 +423,14 @@
   }
 
   function equipmentFields(record) {
-    const names = [...equipmentOptions, ...record.setup.map((item) => item.name).filter((name) => !equipmentOptions.includes(name))];
-    return '<p class="muted">Informe a quantidade de cada equipamento. Use zero para retirar um item do setup.</p>' +
-      '<div class="equipment-grid">' + names.map((name, index) => {
-        const quantity = record.setup.find((item) => item.name === name)?.quantity || 0;
-        return '<div class="field"><label for="equipment-' + index + '">' + escapeHTML(name) +
-          '</label><input id="equipment-' + index + '" data-equipment="' + escapeHTML(name) +
-          '" type="number" inputmode="numeric" min="0" max="999" step="1" value="' + quantity + '"></div>';
-      }).join("") + '</div><div class="field-grid">' +
+    const module = (title, source, names, offset) => '<section class="setup-module"><div class="panel-heading"><h3>' + title + '</h3><span class="muted">' + (source === "WorkDJ" ? "Locação" : "Disponível") + '</span></div><div class="equipment-grid">' + names.map((name, index) => {
+      const current = record.setup.find((item) => item.name === name && item.source === source);
+      return '<div class="field"><label for="equipment-' + (offset + index) + '">' + escapeHTML(name) +
+        '</label><input id="equipment-' + (offset + index) + '" data-equipment="' + escapeHTML(name) + '" data-source="' + source +
+        '" type="number" inputmode="numeric" min="0" max="999" step="1" value="' + (current?.quantity || '') + '"></div>';
+    }).join("") + '</div></section>';
+    return '<p class="muted">Selecione itens da casa, da WorkDJ ou combine os dois módulos.</p>' +
+      module("Equipamento da Casa", "Equipamento da Casa", houseEquipment, 0) + module("WorkDJ", "WorkDJ", workDjEquipment, 10) + '<div class="field-grid">' +
       inputField("Outro equipamento", "customEquipment", "", 'maxlength="70" placeholder="Nome do equipamento"') +
       inputField("Quantidade", "customQuantity", "", 'type="number" inputmode="numeric" min="1" max="999" step="1" placeholder="1"') +
       '</div><div class="actions"><button class="button secondary" type="button" data-action="add-equipment">Adicionar equipamento</button></div>';
@@ -584,13 +587,13 @@
   function readSetup(form, validate, addCustom = false) {
     const fields = Array.from(form.querySelectorAll("[data-equipment]"));
     if (validate && fields.some((field) => !field.reportValidity())) return false;
-    const setup = normalizeEquipment(fields.map((field) => ({ name: field.dataset.equipment, quantity: Number(field.value) })));
+    const setup = normalizeEquipment(fields.map((field) => ({ name: field.dataset.equipment, source: field.dataset.source, quantity: Number(field.value) })));
     const customName = form.elements.customEquipment;
     const customQuantity = form.elements.customQuantity;
     if (validate && (addCustom || customName.value.trim() || customQuantity.value)) {
       if (!customName.value.trim()) return formError("Informe o nome do equipamento.", customName);
       if (!customQuantity.reportValidity()) return false;
-      setup.push({ name: customName.value.trim(), quantity: Number(customQuantity.value || 1) });
+      setup.push({ name: customName.value.trim(), source: "Equipamento da Casa", quantity: Number(customQuantity.value || 1) });
     }
     wizard.record.setup = normalizeEquipment(setup);
     return true;

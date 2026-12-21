@@ -268,6 +268,7 @@ button, input, select, textarea, a { -webkit-tap-highlight-color: transparent; }
 .contact-actions { display: grid; gap: 8px; }
 .panel > :is(.field-note, .equipment-grid, .item-list + .field-grid, .equipment-grid + .field-grid) { margin-top: 14px; }
 .field-grid, .equipment-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.setup-module { padding: 14px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 13px; background: #151712; }
 .field, .budget-field { display: grid; min-width: 0; align-content: start; justify-items: stretch; gap: 5px; font-size: .875rem; font-weight: 630; }
 .field-wide { grid-column: 1 / -1; }
 .field-note { font-size: .8125rem; font-weight: 500; }
