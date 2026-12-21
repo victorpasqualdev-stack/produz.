@@ -116,7 +116,7 @@
     const displayValue = disabled || value === 0 ? "" : value;
     return `<div class="budget-field">
       <label for="budget-${key}">${label}</label>
-      <input id="budget-${key}" data-budget-field="${key}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" required value="${displayValue}" ${disabled ? "disabled" : ""}>
+      <input id="budget-${key}" data-budget-field="${key}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" value="${displayValue}" ${disabled ? "disabled" : ""}>
     </div>`;
   }
 
@@ -186,7 +186,7 @@
         </div>
         <p class="budget-note">${money(price.extraConfetti)} por momento extra</p>
         <div class="budget-field-grid">
-          ${numberField("stadiumExtra", "Momentos extras", budget.stadiumExtra, 0, maxQuantity, !budget.stadiumActive)}
+          ${numberField("stadiumExtra", "Momentos extras", budget.stadiumExtra)}
         </div>
       </section>
       <section class="budget-card">
@@ -237,7 +237,7 @@
 
     laserFields.hidden = !budget.laserActive;
     laserMachines.disabled = !budget.laserActive;
-    if (stadiumExtra) stadiumExtra.disabled = !budget.stadiumActive;
+    if (stadiumExtra) stadiumExtra.disabled = false;
     const labels = {
       co2: amounts.pendingCo2 ? "A definir" : money(amounts.co2Cents),
       co2Pista: amounts.pendingCo2 ? "A definir" : money(amounts.co2PistaCents),
@@ -297,6 +297,10 @@
       rows.push(summaryLine("Stadium Shot",
         `${money(price.stadium)} fixos · ${4 + budget.stadiumExtra} momentos`,
         money(amounts.stadiumCents)));
+    }
+    if (budget.stadiumExtra > 0 && !budget.stadiumActive) {
+      rows.push(summaryLine("Momentos extras de papel picado",
+        `${budget.stadiumExtra} × ${money(price.extraConfetti)}`, money(amounts.extraConfettiCents)));
     }
     if (budget.co2PistaMachines > 0) {
       rows.push(summaryLine("Simuladora de CO₂ (PISTA)",
