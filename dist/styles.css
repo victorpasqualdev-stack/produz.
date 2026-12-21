@@ -364,6 +364,9 @@ select {
 .budget-note { color: var(--muted); font-size: .875rem; }
 .budget-line-price { color: var(--accent); font-size: .875rem; font-weight: 740; font-variant-numeric: tabular-nums; }
 .effect-artist-summary { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.effect-artist-summary h3 { padding: 10px 12px; border-radius: 10px; color: #171a13; background: #f4f6ed; }
+.effect-consolidated { display: grid; gap: 8px; margin-top: 18px; padding: 16px; border: 1px solid #667a35; border-radius: 14px; background: #202817; }
+.effect-consolidated h3 { color: var(--accent); }
 .artist-budget { margin-top: 16px; }
 .artist-budget + .global-effects { margin-top: 18px; }
 .global-effects > .muted { margin: 4px 0 12px; }

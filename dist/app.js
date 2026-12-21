@@ -447,9 +447,27 @@
       const total = budget.calculateBudget(value);
       return total.subtotalCents > 0 || total.pendingCo2;
     });
-    if (!active.length) return '<p class="muted">Nenhum efeito configurado.</p>';
+    if (!active.length) return '<p class="muted">Nenhum efeito configurado.</p>' + consolidatedEffects(record);
     return active.map(([index, value]) => '<div class="effect-artist-summary"><h3>' +
-      escapeHTML(record.line[Number(index)]?.[0] || "Atração") + '</h3>' + budget.renderBudgetSummary(value) + '</div>').join('');
+      escapeHTML(record.line[Number(index)]?.[0] || "Atração") + '</h3>' + budget.renderBudgetSummary(value) + '</div>').join('') + consolidatedEffects(record);
+  }
+
+  function consolidatedEffects(record) {
+    const total = { co2Cents: 0, co2PistaCents: 0, stadiumCents: 0, extraConfettiCents: 0, technicianCents: 0, laserCents: 0 };
+    for (const value of Object.values(record.effectsByArtist || {})) {
+      const next = budget.calculateBudget(value);
+      for (const key of Object.keys(total)) total[key] += next[key] || 0;
+    }
+    const global = budget.calculateBudget(record.budget);
+    total.technicianCents += global.technicianCents || 0;
+    total.laserCents += global.laserCents || 0;
+    const row = (label, value) => '<div class="budget-summary-row"><strong>' + label + '</strong><span class="budget-line-price">' +
+      new Intl.NumberFormat("pt-BR", {style: "currency", currency: "BRL"}).format(value / 100) + '</span></div>';
+    return '<div class="effect-consolidated"><h3>Total consolidado</h3>' +
+      row("Máquinas de CO₂ (palco + pista)", total.co2Cents + total.co2PistaCents) +
+      row("Stadium Shot", total.stadiumCents - total.extraConfettiCents) +
+      row("Momentos extras", total.extraConfettiCents) + row("Técnicos", total.technicianCents) +
+      row("Laser", total.laserCents) + '</div>';
   }
 
   function effectsEditor(record) {
