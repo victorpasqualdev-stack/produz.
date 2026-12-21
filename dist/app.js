@@ -376,7 +376,7 @@
       eventHref(record, true) + '">Editar evento</a></div></div></header>',
       '<div class="detail-grid"><div class="main-column">' +
         panel("Line-up", lineList(record)) +
-        panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget) + '</div>' + otherEffects(record)) +
+        panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget) + '</div>' + otherEffects(record) + consolidatedEffects(record)) +
         panel("Setup técnico", equipmentList(record)) +
       '</div><aside class="aside-column">' +
         panel("Dados do evento", overview(record)) +
@@ -440,7 +440,7 @@
     return panel("Informações do evento", overview(record) + infoList([
       ["Grupo do WhatsApp", groupUrl(record.group) ? "Link cadastrado" : "Não informado"],
     ])) + panel("Line-up", lineList(record)) +
-      panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget) + '</div>') +
+      panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget) + '</div>' + consolidatedEffects(record)) +
       panel("Setup técnico", equipmentList(record));
   }
 
@@ -452,7 +452,7 @@
     });
     if (!active.length) return '<p class="muted">Nenhum efeito configurado.</p>' + consolidatedEffects(record);
     return active.map(([index, value]) => '<div class="effect-artist-summary"><h3>' +
-      escapeHTML(record.line[Number(index)]?.[0] || "Atração") + '</h3>' + budget.renderBudgetSummary(value) + '</div>').join('') + consolidatedEffects(record);
+      escapeHTML(record.line[Number(index)]?.[0] || "Atração") + '</h3>' + budget.renderBudgetSummary(value) + '</div>').join('');
   }
 
   function consolidatedEffects(record) {
