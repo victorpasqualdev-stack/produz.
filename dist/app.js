@@ -47,6 +47,18 @@
     return iso && !Number.isNaN(date.getTime()) ? dateFormat.format(date) : (value || "Data a definir");
   }
 
+  function dateFromInput(value) {
+    const digits = String(value || "").replace(/\D/g, "").slice(0, 8);
+    if (digits.length !== 8) return "";
+    return digits.slice(4, 8) + "-" + digits.slice(2, 4) + "-" + digits.slice(0, 2);
+  }
+
+  function formatDateInput(value) {
+    const digits = String(value || "").replace(/\D/g, "").slice(0, 8);
+    return digits.length > 4 ? digits.slice(0, 2) + "/" + digits.slice(2, 4) + "/" + digits.slice(4) :
+      digits.length > 2 ? digits.slice(0, 2) + "/" + digits.slice(2) : digits;
+  }
+
   function todayInBrazil() {
     const parts = new Intl.DateTimeFormat("en", {
       timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
@@ -366,7 +378,7 @@
   function eventFields(record) {
     return '<div class="field-grid">' +
       inputField("Nome do evento", "name", record.name, 'required maxlength="100" placeholder="Nome da produção"', true) +
-      inputField("Data", "date", isoDate(record.date), 'type="date" required') +
+      inputField("Data", "date", isoDate(record.date) ? isoDate(record.date).split("-").reverse().join("/") : "", 'type="text" inputmode="numeric" maxlength="10" placeholder="DD/MM/AAAA" required') +
       selectField("Local", "place", locations, record.place) +
       inputField("Início", "start", record.start, 'type="time" required') +
       inputField("Fim", "end", record.end, 'type="time" required') +
@@ -469,9 +481,10 @@
     const record = wizard.record;
     const keys = ["name", "date", "place", "start", "end", "producer", "phone", "status"];
     for (const key of keys) record[key] = form.elements[key].value.trim();
+    record.date = dateFromInput(record.date);
     if (!validate) return true;
     const required = keys.find((key) => form.elements[key].required && !record[key]);
-    if (required) return formError("Preencha os dados obrigatórios do evento.", form.elements[required]);
+    if (required || !record.date) return formError("Informe a data completa no formato DD/MM/AAAA.", form.elements.date);
     if (record.end === record.start) return formError("Informe um horário de fim diferente do início.", form.elements.end);
     if (record.phone && !phoneNumber(record.phone)) return formError("Informe um telefone válido com DDD.", form.elements.phone);
     return true;
@@ -594,6 +607,7 @@
   });
 
   content.addEventListener("input", (event) => {
+    if (event.target.id === "date") event.target.value = formatDateInput(event.target.value);
     if (event.target.id === "event-search") {
       query = event.target.value;
       renderEventList();

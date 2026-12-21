@@ -24,8 +24,11 @@
       co2Machines: 0,
       co2Seconds: 60,
       co2UnitCents: null,
+      co2PistaMachines: 0,
+      co2PistaSeconds: 60,
+      co2PistaUnitCents: null,
       stadiumPackages: 0,
-      extraConfetti: 0,
+      stadiumExtra: 0,
       technicians: 0,
       laserActive: false,
       laserMachines: 1,
@@ -51,7 +54,7 @@
         const label = effect.normalize("NFKD").toLowerCase();
         if (/co\s*2/.test(label)) defaults.co2Machines = 1;
         if (label.includes("stadium shot")) defaults.stadiumPackages = 1;
-        if (label.includes("papel picado")) defaults.extraConfetti = 1;
+        if (label.includes("papel picado")) defaults.stadiumExtra = 1;
         if (label.includes("laser")) defaults.laserActive = true;
       }
 
@@ -62,8 +65,11 @@
       co2Machines: integer(budget.co2Machines, 0, maxQuantity, 0),
       co2Seconds: integer(budget.co2Seconds, 1, maxSeconds, 60),
       co2UnitCents: integer(budget.co2UnitCents, 0, maxUnitCents, null),
+      co2PistaMachines: integer(budget.co2PistaMachines, 0, maxQuantity, 0),
+      co2PistaSeconds: integer(budget.co2PistaSeconds, 1, maxSeconds, 60),
+      co2PistaUnitCents: integer(budget.co2PistaUnitCents, 0, maxUnitCents, null),
       stadiumPackages: integer(budget.stadiumPackages, 0, maxQuantity, 0),
-      extraConfetti: integer(budget.extraConfetti, 0, maxQuantity, 0),
+      stadiumExtra: integer(budget.stadiumExtra ?? budget.extraConfetti, 0, maxQuantity, 0),
       technicians: integer(budget.technicians, 0, maxQuantity, 0),
       laserActive: budget.laserActive === true,
       laserMachines: integer(budget.laserMachines, 1, maxQuantity, 1),
@@ -73,19 +79,20 @@
   function calculateBudget(value) {
     const budget = normalizeBudget(value);
     const co2Cents = budget.co2Machines * (budget.co2UnitCents ?? 0);
-    const stadiumCents = budget.stadiumPackages * price.stadium;
-    const extraConfettiCents = budget.extraConfetti * price.extraConfetti;
+    const co2PistaCents = budget.co2PistaMachines * (budget.co2PistaUnitCents ?? 0);
+    const stadiumCents = budget.stadiumPackages * price.stadium + budget.stadiumExtra * price.extraConfetti;
     const technicianCents = budget.technicians * price.technician;
     const laserCents = budget.laserActive ? budget.laserMachines * price.laser : 0;
 
     return {
       co2Cents,
+      co2PistaCents,
       stadiumCents,
-      extraConfettiCents,
+      extraConfettiCents: budget.stadiumExtra * price.extraConfetti,
       technicianCents,
       laserCents,
-      subtotalCents: co2Cents + stadiumCents + extraConfettiCents + technicianCents + laserCents,
-      pendingCo2: budget.co2Machines > 0 && budget.co2UnitCents === null,
+      subtotalCents: co2Cents + co2PistaCents + stadiumCents + budget.technicians * price.technician + laserCents,
+      pendingCo2: (budget.co2Machines > 0 && budget.co2UnitCents === null) || (budget.co2PistaMachines > 0 && budget.co2PistaUnitCents === null),
     };
   }
 
@@ -128,6 +135,9 @@
     const unitPrice = budget.co2UnitCents === null
       ? ""
       : (budget.co2UnitCents / 100).toFixed(2).replace(".", ",");
+    const pistaUnitPrice = budget.co2PistaUnitCents === null
+      ? ""
+      : (budget.co2PistaUnitCents / 100).toFixed(2).replace(".", ",");
 
     return `<div class="budget-editor">
       <section class="budget-card">
@@ -146,6 +156,17 @@
         </div>
       </section>
       <section class="budget-card">
+        <div class="budget-heading"><h3>Simuladora de CO₂ (PISTA)</h3>
+          ${linePrice("co2Pista", amounts.pendingCo2 ? "A definir" : money(amounts.co2PistaCents))}</div>
+        <p class="budget-note">Mesma lógica do palco, com valor independente por máquina.</p>
+        <div class="budget-field-grid">
+          ${numberField("co2PistaMachines", "Máquinas", budget.co2PistaMachines)}
+          ${numberField("co2PistaSeconds", "Segundos por máquina", budget.co2PistaSeconds, 1, maxSeconds)}
+          <div class="budget-field"><label for="budget-co2PistaUnitCents">Valor por máquina (R$)</label>
+            <input id="budget-co2PistaUnitCents" data-budget-field="co2PistaUnitCents" type="text" inputmode="decimal" placeholder="A definir" value="${pistaUnitPrice}"></div>
+        </div>
+      </section>
+      <section class="budget-card">
         <div class="budget-heading">
           <h3>Stadium Shot + 4 momentos</h3>
           ${linePrice("stadium", money(amounts.stadiumCents))}
@@ -157,12 +178,12 @@
       </section>
       <section class="budget-card">
         <div class="budget-heading">
-          <h3>Momento extra de papel picado</h3>
+          <h3>Stadium Shot · momentos extras</h3>
           ${linePrice("extraConfetti", money(amounts.extraConfettiCents))}
         </div>
         <p class="budget-note">${money(price.extraConfetti)} por momento extra</p>
         <div class="budget-field-grid">
-          ${numberField("extraConfetti", "Momentos extras", budget.extraConfetti)}
+          ${numberField("stadiumExtra", "Momentos extras", budget.stadiumExtra)}
         </div>
       </section>
       <section class="budget-card">
@@ -214,6 +235,7 @@
     laserMachines.disabled = !budget.laserActive;
     const labels = {
       co2: amounts.pendingCo2 ? "A definir" : money(amounts.co2Cents),
+      co2Pista: amounts.pendingCo2 ? "A definir" : money(amounts.co2PistaCents),
       stadium: money(amounts.stadiumCents),
       extraConfetti: money(amounts.extraConfettiCents),
       technician: money(amounts.technicianCents),
@@ -268,12 +290,16 @@
     }
     if (budget.stadiumPackages > 0) {
       rows.push(summaryLine("Stadium Shot",
-        `${budget.stadiumPackages} × ${money(price.stadium)} · ${4 * budget.stadiumPackages} momentos inclusos`,
+        `${budget.stadiumPackages} × ${money(price.stadium)} · ${4 * budget.stadiumPackages + budget.stadiumExtra} momentos`,
         money(amounts.stadiumCents)));
     }
-    if (budget.extraConfetti > 0) {
-      rows.push(summaryLine("Momento extra de papel picado",
-        `${budget.extraConfetti} × ${money(price.extraConfetti)}`, money(amounts.extraConfettiCents)));
+    if (budget.stadiumExtra > 0 && budget.stadiumPackages === 0) {
+      rows.push(summaryLine("Momentos extras do Stadium Shot",
+        `${budget.stadiumExtra} × ${money(price.extraConfetti)}`, money(amounts.extraConfettiCents)));
+    }
+    if (budget.co2PistaMachines > 0) {
+      rows.push(summaryLine("Simuladora de CO₂ (PISTA)",
+        `${budget.co2PistaMachines} × ${budget.co2PistaSeconds} s por máquina`, budget.co2PistaUnitCents === null ? "A definir" : money(amounts.co2PistaCents)));
     }
     if (budget.technicians > 0) {
       rows.push(summaryLine("Técnicos",
