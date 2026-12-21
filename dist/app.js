@@ -12,31 +12,6 @@
   const monthNames = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
   const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
   const dateFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-  const demoRecords = [{
-    id: "d1",
-    name: "Sunset Jurerê",
-    date: "2026-12-27",
-    start: "22:00",
-    end: "06:00",
-    place: locations[0],
-    producer: "Equipe de produção",
-    status: statuses[1],
-    demo: true,
-    line: [["Abertura", "22:00", "00:30"], ["Atração principal", "00:30", "03:30"]],
-    fx: ["Máquina de CO₂", "Stadium Shot"],
-    setup: ["CDJ-3000 × 4", "DJM-A9", "RMX-1000"],
-  }, {
-    id: "d2",
-    name: "Milk Sessions",
-    date: "2027-01-04",
-    start: "23:00",
-    end: "07:00",
-    place: locations[1],
-    producer: "Equipe de produção",
-    status: statuses[0],
-    demo: true,
-  }];
-
   let toastTimer;
   let locationFilter = "";
   let query = "";
@@ -119,10 +94,13 @@
   function loadRecords() {
     try {
       const raw = localStorage.getItem(storageKey);
-      if (raw === null) return demoRecords.map(normalizeRecord);
+      if (raw === null) return [];
       const saved = JSON.parse(raw);
       if (!Array.isArray(saved)) throw new Error("Formato inesperado");
-      return saved.filter((item) => item && typeof item === "object" && item.id).map(normalizeRecord);
+      const clean = saved.filter((item) => item && typeof item === "object" && item.id &&
+        item.demo !== true && !/^d[12]$/.test(String(item.id))).map(normalizeRecord);
+      if (clean.length !== saved.length) localStorage.setItem(storageKey, JSON.stringify(clean));
+      return clean;
     } catch {
       storageWarning = "Não foi possível ler os eventos salvos neste navegador.";
       return [];
