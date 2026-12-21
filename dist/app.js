@@ -100,6 +100,9 @@
       line,
       otherFx: otherFx.filter((item) => typeof item === "string"),
       budget: budget.normalizeBudget(record.budget, fx),
+      effectsByArtist: record.effectsByArtist && typeof record.effectsByArtist === "object" ? Object.fromEntries(
+        Object.entries(record.effectsByArtist).map(([key, value]) => [key, budget.normalizeBudget(value)])
+      ) : {},
       setup: normalizeEquipment(record.setup),
       demo: record.demo === true || /^d[12]$/.test(String(record.id)),
     };
@@ -151,7 +154,7 @@
 
     if (hash === "novo" || (record && match[2])) {
       if (wizard?.key !== hash) {
-        wizard = { key: hash, step: 0, record: record ? normalizeRecord(record) : blankRecord(), artistIndex: -1, artistDraft: ["", "", "", false] };
+        wizard = { key: hash, step: 0, record: record ? normalizeRecord(record) : blankRecord(), artistIndex: -1, artistDraft: ["", "", "", false], effectArtistIndex: 0 };
       }
       renderEditor();
     } else {
@@ -176,6 +179,17 @@
 
   function amount(cents) {
     return currency.format(cents / 100);
+  }
+
+  function eventBudget(record) {
+    const values = Object.values(record.effectsByArtist || {});
+    if (!values.length) return budget.calculateBudget(record.budget);
+    return values.reduce((total, value) => {
+      const next = budget.calculateBudget(value);
+      total.subtotalCents += next.subtotalCents;
+      total.pendingCo2 = total.pendingCo2 || next.pendingCo2;
+      return total;
+    }, { subtotalCents: 0, pendingCo2: false });
   }
 
   function statusBadge(record) {
@@ -252,7 +266,7 @@
   }
 
   function eventCard(record) {
-    const total = budget.calculateBudget(record.budget);
+    const total = eventBudget(record);
     return '<a class="event-card" href="' + eventHref(record) + '">' +
       '<div class="event-card-top"><span class="event-date">' + escapeHTML(displayDate(record.date)) +
       '</span>' + statusBadge(record) + '</div><h3>' + escapeHTML(record.name) + '</h3>' +
@@ -356,7 +370,7 @@
       eventHref(record, true) + '">Editar evento</a></div></div></header>',
       '<div class="detail-grid"><div class="main-column">' +
         panel("Line-up", lineList(record)) +
-        panel("Efeitos e técnicos", budget.renderBudgetSummary(record.budget) + otherEffects(record)) +
+        panel("Efeitos por atração", effectsSummary(record) + otherEffects(record)) +
         panel("Setup técnico", equipmentList(record)) +
       '</div><aside class="aside-column">' +
         panel("Dados do evento", overview(record)) +
@@ -420,8 +434,28 @@
     return panel("Informações do evento", overview(record) + infoList([
       ["Grupo do WhatsApp", groupUrl(record.group) ? "Link cadastrado" : "Não informado"],
     ])) + panel("Line-up", lineList(record)) +
-      panel("Efeitos e técnicos", budget.renderBudgetSummary(record.budget) + otherEffects(record)) +
+      panel("Efeitos por atração", effectsSummary(record)) +
       panel("Setup técnico", equipmentList(record));
+  }
+
+  function effectsSummary(record) {
+    const entries = Object.entries(record.effectsByArtist || {});
+    if (!entries.length) return '<p class="muted">Nenhum efeito configurado.</p>';
+    return entries.map(([index, value]) => '<div class="effect-artist-summary"><h3>' +
+      escapeHTML(record.line[Number(index)]?.[0] || "Atração") + '</h3>' + budget.renderBudgetSummary(value) + '</div>').join('');
+  }
+
+  function effectsEditor(record) {
+    const artists = record.line;
+    if (!artists.length) return '<p class="notice">Adicione ao menos uma atração no line-up antes de configurar os efeitos.</p>';
+    if (!Number.isInteger(wizard.effectArtistIndex) || wizard.effectArtistIndex >= artists.length) wizard.effectArtistIndex = 0;
+    const index = wizard.effectArtistIndex;
+    const key = String(index);
+    const current = record.effectsByArtist[key] || budget.defaultBudget();
+    const selector = '<div class="field"><label for="effectArtist">Atração</label><select id="effectArtist" data-effect-artist>' +
+      artists.map((item, artistIndex) => '<option value="' + artistIndex + '"' + (artistIndex === index ? ' selected' : '') + '>' +
+        escapeHTML(item[0]) + (item[3] ? ' · Headline' : '') + '</option>').join('') + '</select></div>';
+    return selector + budget.renderBudgetEditor(current) + otherEffects(record);
   }
 
   function stepProgress() {
@@ -442,7 +476,7 @@
     const stepBody = [
       () => eventFields(record),
       () => artistFields(record),
-      () => budget.renderBudgetEditor(record.budget) + otherEffects(record),
+      () => effectsEditor(record),
       () => equipmentFields(record),
       () => reviewFields(record),
     ][step]();
@@ -530,8 +564,10 @@
   }
 
   function updateEditorBudget(form) {
-    wizard.record.budget = budget.updateBudgetEditor(form);
-    const total = budget.calculateBudget(wizard.record.budget);
+    const current = budget.updateBudgetEditor(form);
+    if (wizard.step === 2) wizard.record.effectsByArtist[String(wizard.effectArtistIndex)] = current;
+    else wizard.record.budget = current;
+    const total = budget.calculateBudget(current);
     content.querySelector("[data-aside-total-label]").textContent = total.pendingCo2 ? "Subtotal definido" : "Efeitos e técnicos";
     content.querySelector("[data-aside-total]").textContent = amount(total.subtotalCents);
   }
@@ -617,6 +653,13 @@
   });
 
   content.addEventListener("change", (event) => {
+    if (event.target.id === "effectArtist") {
+      const form = document.getElementById("event-editor");
+      if (form) updateEditorBudget(form);
+      wizard.effectArtistIndex = Number(event.target.value);
+      renderEditor();
+      return;
+    }
     if (event.target.id === "artistHeadline") {
       wizard.artistDraft = [
         document.getElementById("artist")?.value.trim() || "",

@@ -362,6 +362,8 @@ select {
 .budget-summary-row .budget-note { display: block; }
 .budget-note { color: var(--muted); font-size: .875rem; }
 .budget-line-price { color: var(--accent); font-size: .875rem; font-weight: 740; font-variant-numeric: tabular-nums; }
+.effect-artist-summary { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.effect-artist-summary:first-child { border-top: 0; padding-top: 0; }
 .budget-total-row strong { color: var(--accent); font-size: 1.125rem; font-variant-numeric: tabular-nums; }
 
 @media (min-width: 540px) {
