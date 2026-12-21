@@ -184,12 +184,15 @@
   function eventBudget(record) {
     const values = Object.values(record.effectsByArtist || {});
     if (!values.length) return budget.calculateBudget(record.budget);
-    return values.reduce((total, value) => {
+    const result = values.reduce((total, value) => {
       const next = budget.calculateBudget(value);
       total.subtotalCents += next.subtotalCents;
       total.pendingCo2 = total.pendingCo2 || next.pendingCo2;
       return total;
     }, { subtotalCents: 0, pendingCo2: false });
+    const global = budget.calculateBudget(record.budget);
+    result.subtotalCents += global.technicianCents + global.laserCents;
+    return result;
   }
 
   function statusBadge(record) {
@@ -370,7 +373,7 @@
       eventHref(record, true) + '">Editar evento</a></div></div></header>',
       '<div class="detail-grid"><div class="main-column">' +
         panel("Line-up", lineList(record)) +
-        panel("Efeitos por atração", effectsSummary(record) + otherEffects(record)) +
+        panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Efeitos gerais da produção</h3>' + budget.renderBudgetSummary(record.budget) + '</div>' + otherEffects(record)) +
         panel("Setup técnico", equipmentList(record)) +
       '</div><aside class="aside-column">' +
         panel("Dados do evento", overview(record)) +
@@ -434,7 +437,7 @@
     return panel("Informações do evento", overview(record) + infoList([
       ["Grupo do WhatsApp", groupUrl(record.group) ? "Link cadastrado" : "Não informado"],
     ])) + panel("Line-up", lineList(record)) +
-      panel("Efeitos por atração", effectsSummary(record)) +
+      panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Efeitos gerais da produção</h3>' + budget.renderBudgetSummary(record.budget) + '</div>') +
       panel("Setup técnico", equipmentList(record));
   }
 
@@ -455,7 +458,15 @@
     const selector = '<div class="field"><label for="effectArtist">Atração</label><select id="effectArtist" data-effect-artist>' +
       artists.map((item, artistIndex) => '<option value="' + artistIndex + '"' + (artistIndex === index ? ' selected' : '') + '>' +
         escapeHTML(item[0]) + (item[3] ? ' · Headline' : '') + '</option>').join('') + '</select></div>';
-    return selector + budget.renderBudgetEditor(current) + otherEffects(record);
+    const global = budget.normalizeBudget(record.budget);
+    return selector + '<div class="artist-budget">' + budget.renderBudgetEditor(current) + '</div>' +
+      '<section class="panel global-effects"><div class="panel-heading"><h2>Efeitos gerais da produção</h2></div>' +
+      '<p class="muted">Laser e técnicos não fazem parte do rider de uma atração.</p>' +
+      '<div class="budget-card"><div class="budget-heading"><h3>Técnicos de efeitos</h3><span class="budget-line-price">R$ 350,00 cada</span></div>' +
+      '<div class="budget-field-grid"><div class="budget-field"><label for="globalTechnicians">Quantidade de técnicos</label><input id="globalTechnicians" data-global-budget="technicians" type="number" min="0" max="999" value="' + global.technicians + '"></div></div></div>' +
+      '<div class="budget-card"><div class="budget-heading"><h3>Laser</h3><span class="budget-line-price">R$ 1.200,00 por máquina</span></div>' +
+      '<label class="budget-toggle" for="globalLaserActive"><input id="globalLaserActive" data-global-budget="laserActive" type="checkbox" ' + (global.laserActive ? 'checked' : '') + '> <span>Ativar laser</span></label>' +
+      '<div class="budget-field-grid" data-global-laser ' + (global.laserActive ? '' : 'hidden') + '><div class="budget-field"><label for="globalLaserMachines">Máquinas de laser</label><input id="globalLaserMachines" data-global-budget="laserMachines" type="number" min="1" max="999" value="' + global.laserMachines + '"></div></div></div></section>' + otherEffects(record);
   }
 
   function stepProgress() {
@@ -649,10 +660,15 @@
       renderEventList();
     }
     if (event.target.matches("[data-budget-field]")) updateEditorBudget(event.target.form);
+    if (event.target.matches("[data-global-budget]")) updateGlobalBudget();
     if (wizard && event.target.form?.id === "event-editor") formError("");
   });
 
   content.addEventListener("change", (event) => {
+    if (event.target.matches("[data-global-budget]")) {
+      updateGlobalBudget();
+      return;
+    }
     if (event.target.id === "effectArtist") {
       const form = document.getElementById("event-editor");
       if (form) updateEditorBudget(form);
@@ -677,6 +693,19 @@
     else return;
     renderEventList();
   });
+
+  function updateGlobalBudget() {
+    const next = budget.normalizeBudget(wizard.record.budget);
+    const technicians = document.querySelector('[data-global-budget="technicians"]');
+    const laserActive = document.querySelector('[data-global-budget="laserActive"]');
+    const laserMachines = document.querySelector('[data-global-budget="laserMachines"]');
+    if (technicians) next.technicians = Number(technicians.value) || 0;
+    if (laserActive) next.laserActive = laserActive.checked;
+    if (laserMachines) next.laserMachines = Number(laserMachines.value) || 1;
+    wizard.record.budget = next;
+    if (laserMachines) laserMachines.disabled = !next.laserActive;
+    document.querySelector('[data-global-laser]')?.toggleAttribute("hidden", !next.laserActive);
+  }
 
   window.addEventListener("hashchange", () => renderRoute());
   renderRoute(false);

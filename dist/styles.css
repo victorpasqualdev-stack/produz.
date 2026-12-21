@@ -350,6 +350,7 @@ select {
 .toast:empty { display: none; }
 
 .budget-editor, .budget-summary { display: grid; gap: 10px; min-width: 0; }
+.artist-budget .budget-editor .budget-card:nth-child(n+5) { display: none; }
 .budget-card { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 13px; background: #151712; }
 .budget-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 5px 10px; }
 .budget-heading h3 { font-size: 1rem; }
