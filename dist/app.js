@@ -373,7 +373,7 @@
       eventHref(record, true) + '">Editar evento</a></div></div></header>',
       '<div class="detail-grid"><div class="main-column">' +
         panel("Line-up", lineList(record)) +
-        panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Efeitos gerais da produção</h3>' + budget.renderBudgetSummary(record.budget) + '</div>' + otherEffects(record)) +
+        panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget) + '</div>' + otherEffects(record)) +
         panel("Setup técnico", equipmentList(record)) +
       '</div><aside class="aside-column">' +
         panel("Dados do evento", overview(record)) +
@@ -437,7 +437,7 @@
     return panel("Informações do evento", overview(record) + infoList([
       ["Grupo do WhatsApp", groupUrl(record.group) ? "Link cadastrado" : "Não informado"],
     ])) + panel("Line-up", lineList(record)) +
-      panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Efeitos gerais da produção</h3>' + budget.renderBudgetSummary(record.budget) + '</div>') +
+      panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget) + '</div>') +
       panel("Setup técnico", equipmentList(record));
   }
 
@@ -464,7 +464,7 @@
         escapeHTML(item[0]) + (item[3] ? ' · Headline' : '') + '</option>').join('') + '</select></div>';
     const global = budget.normalizeBudget(record.budget);
     return selector + '<div class="artist-budget">' + budget.renderBudgetEditor(current) + '</div>' +
-      '<section class="panel global-effects"><div class="panel-heading"><h2>Efeitos gerais da produção</h2></div>' +
+      '<section class="panel global-effects"><div class="panel-heading"><h2>Gastos gerais de operação</h2></div>' +
       '<p class="muted">Laser e técnicos não fazem parte do rider de uma atração.</p>' +
       '<div class="budget-card"><div class="budget-heading"><h3>Técnicos de efeitos</h3><span class="budget-line-price">R$ 350,00 cada</span></div>' +
       '<div class="budget-field-grid"><div class="budget-field"><label for="globalTechnicians">Quantidade de técnicos</label><input id="globalTechnicians" data-global-budget="technicians" type="number" min="0" max="999" value="' + (global.technicians || '') + '"></div></div><div class="budget-total"><div class="budget-total-row"><span>Valor dos técnicos</span><strong data-global-technician-total>R$ ' + ((global.technicians || 0) * 350).toLocaleString("pt-BR", {minimumFractionDigits: 2}) + '</strong></div></div></div>' +

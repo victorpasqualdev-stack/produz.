@@ -93,7 +93,7 @@
       extraConfettiCents: budget.stadiumExtra * price.extraConfetti,
       technicianCents,
       laserCents,
-      subtotalCents: co2Cents + co2PistaCents + stadiumCents + budget.technicians * price.technician + laserCents,
+      subtotalCents: co2Cents + co2PistaCents + stadiumCents + budget.stadiumExtra * price.extraConfetti + budget.technicians * price.technician + laserCents,
       pendingCo2: (budget.co2Machines > 0 && budget.co2UnitCents === null) || (budget.co2PistaMachines > 0 && budget.co2PistaUnitCents === null),
     };
   }
