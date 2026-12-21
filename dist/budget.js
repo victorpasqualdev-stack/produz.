@@ -82,7 +82,7 @@
     const budget = normalizeBudget(value);
     const co2Cents = budget.co2Machines * (budget.co2UnitCents ?? 0);
     const co2PistaCents = budget.co2PistaMachines * (budget.co2PistaUnitCents ?? 0);
-    const stadiumCents = (budget.stadiumActive ? price.stadium : 0) + budget.stadiumExtra * price.extraConfetti;
+    const stadiumCents = budget.stadiumActive ? price.stadium + budget.stadiumExtra * price.extraConfetti : 0;
     const technicianCents = budget.technicians * price.technician;
     const laserCents = budget.laserActive ? budget.laserMachines * price.laser : 0;
 
@@ -90,7 +90,7 @@
       co2Cents,
       co2PistaCents,
       stadiumCents,
-      extraConfettiCents: budget.stadiumExtra * price.extraConfetti,
+      extraConfettiCents: budget.stadiumActive ? budget.stadiumExtra * price.extraConfetti : 0,
       technicianCents,
       laserCents,
       subtotalCents: co2Cents + co2PistaCents + stadiumCents + budget.technicians * price.technician + laserCents,
@@ -113,9 +113,10 @@
   }
 
   function numberField(key, label, value, min = 0, max = maxQuantity, disabled = false) {
+    const displayValue = disabled || value === 0 ? "" : value;
     return `<div class="budget-field">
       <label for="budget-${key}">${label}</label>
-      <input id="budget-${key}" data-budget-field="${key}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" required value="${value}" ${disabled ? "disabled" : ""}>
+      <input id="budget-${key}" data-budget-field="${key}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" required value="${displayValue}" ${disabled ? "disabled" : ""}>
     </div>`;
   }
 
@@ -185,7 +186,7 @@
         </div>
         <p class="budget-note">${money(price.extraConfetti)} por momento extra</p>
         <div class="budget-field-grid">
-          ${numberField("stadiumExtra", "Momentos extras", budget.stadiumExtra)}
+          ${numberField("stadiumExtra", "Momentos extras", budget.stadiumExtra, 0, maxQuantity, !budget.stadiumActive)}
         </div>
       </section>
       <section class="budget-card">
@@ -230,11 +231,13 @@
     const amounts = calculateBudget(budget);
     const laserFields = root.querySelector("[data-budget-laser]");
     const laserMachines = root.querySelector('[data-budget-field="laserMachines"]');
+    const stadiumExtra = root.querySelector('[data-budget-field="stadiumExtra"]');
 
     if (!laserFields || !laserMachines) return budget;
 
     laserFields.hidden = !budget.laserActive;
     laserMachines.disabled = !budget.laserActive;
+    if (stadiumExtra) stadiumExtra.disabled = !budget.stadiumActive;
     const labels = {
       co2: amounts.pendingCo2 ? "A definir" : money(amounts.co2Cents),
       co2Pista: amounts.pendingCo2 ? "A definir" : money(amounts.co2PistaCents),
@@ -294,10 +297,6 @@
       rows.push(summaryLine("Stadium Shot",
         `${money(price.stadium)} fixos · ${4 + budget.stadiumExtra} momentos`,
         money(amounts.stadiumCents)));
-    }
-    if (budget.stadiumExtra > 0 && !budget.stadiumActive) {
-      rows.push(summaryLine("Momentos extras do Stadium Shot",
-        `${budget.stadiumExtra} × ${money(price.extraConfetti)}`, money(amounts.extraConfettiCents)));
     }
     if (budget.co2PistaMachines > 0) {
       rows.push(summaryLine("Simuladora de CO₂ (PISTA)",
