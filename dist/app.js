@@ -139,7 +139,7 @@
 
     if (hash === "novo" || (record && match[2])) {
       if (wizard?.key !== hash) {
-        wizard = { key: hash, step: 0, record: record ? normalizeRecord(record) : blankRecord(), artistIndex: -1 };
+        wizard = { key: hash, step: 0, record: record ? normalizeRecord(record) : blankRecord(), artistIndex: -1, artistDraft: ["", "", "", false] };
       }
       renderEditor();
     } else {
@@ -377,9 +377,10 @@
   }
 
   function artistFields(record) {
-    const item = record.line[wizard.artistIndex] || ["", "", ""];
+    const item = record.line[wizard.artistIndex] || wizard.artistDraft || ["", "", "", false];
+    const groupField = item[3] ? inputField("Link do grupo no WhatsApp", "group", record.group, 'type="url" maxlength="250" placeholder="https://chat.whatsapp.com/…"', true) : '';
     return lineList(record, true) + '<div class="field-grid">' +
-      inputField("Link do grupo no WhatsApp", "group", record.group, 'type="url" maxlength="250" placeholder="https://chat.whatsapp.com/…"', true) +
+      groupField +
       inputField("Nome da atração", "artist", item[0], 'maxlength="100" placeholder="Artista ou apresentação"', true) +
       inputField("Início da atração", "artistStart", item[1], 'type="time"') +
       inputField("Fim da atração", "artistEnd", item[2], 'type="time"') +
@@ -483,18 +484,19 @@
   }
 
   function readArtist(form, required) {
-    const group = form.elements.group.value.trim();
+    const group = form.elements.group?.value.trim() || wizard.record.group;
     const item = ["artist", "artistStart", "artistEnd"].map((name) => form.elements[name].value.trim());
     item.push(form.elements.artistHeadline.checked);
     if (!required && wizard.artistIndex < 0 && item.slice(0, 3).every((value) => !value)) return true;
-    if (group && !groupUrl(group)) return formError("Cole um link de convite válido do WhatsApp.", form.elements.group);
+    if (item[3] && group && !groupUrl(group)) return formError("Cole um link de convite válido do WhatsApp.", form.elements.group);
     wizard.record.group = group;
-    if (item.some((value) => !value)) return formError("Preencha o nome e os dois horários da atração.", form.elements.artist);
+    if (item.slice(0, 3).some((value) => !value)) return formError("Preencha o nome e os dois horários da atração.", form.elements.artist);
     if (!artistFits(wizard.record, item[1], item[2])) {
       return formError("A atração precisa iniciar e terminar dentro do horário do evento.", form.elements.artistStart);
     }
     if (wizard.artistIndex >= 0) wizard.record.line[wizard.artistIndex] = item;
     else wizard.record.line.push(item);
+    wizard.artistDraft = ["", "", "", false];
     wizard.artistIndex = -1;
     return true;
   }
@@ -580,7 +582,7 @@
 
     if (action === "add-artist" && !readArtist(form, true)) return;
     if (action === "edit-artist") wizard.artistIndex = index;
-    if (action === "cancel-artist") wizard.artistIndex = -1;
+    if (action === "cancel-artist") { wizard.artistIndex = -1; wizard.artistDraft = ["", "", "", false]; }
     if (action === "remove-artist") {
       wizard.record.line.splice(index, 1);
       wizard.artistIndex = -1;
@@ -601,6 +603,17 @@
   });
 
   content.addEventListener("change", (event) => {
+    if (event.target.id === "artistHeadline") {
+      wizard.artistDraft = [
+        document.getElementById("artist")?.value.trim() || "",
+        document.getElementById("artistStart")?.value.trim() || "",
+        document.getElementById("artistEnd")?.value.trim() || "",
+        event.target.checked,
+      ];
+      renderEditor();
+      document.getElementById("artist")?.focus();
+      return;
+    }
     if (event.target.id === "event-location") locationFilter = event.target.value;
     else if (event.target.id === "event-scope") eventScope = event.target.value;
     else if (event.target.matches("[data-budget-field]")) return updateEditorBudget(event.target.form);
