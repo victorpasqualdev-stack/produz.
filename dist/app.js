@@ -443,8 +443,12 @@
 
   function effectsSummary(record) {
     const entries = Object.entries(record.effectsByArtist || {});
-    if (!entries.length) return '<p class="muted">Nenhum efeito configurado.</p>';
-    return entries.map(([index, value]) => '<div class="effect-artist-summary"><h3>' +
+    const active = entries.filter(([, value]) => {
+      const total = budget.calculateBudget(value);
+      return total.subtotalCents > 0 || total.pendingCo2;
+    });
+    if (!active.length) return '<p class="muted">Nenhum efeito configurado.</p>';
+    return active.map(([index, value]) => '<div class="effect-artist-summary"><h3>' +
       escapeHTML(record.line[Number(index)]?.[0] || "Atração") + '</h3>' + budget.renderBudgetSummary(value) + '</div>').join('');
   }
 

@@ -90,7 +90,7 @@
       co2Cents,
       co2PistaCents,
       stadiumCents,
-      extraConfettiCents: budget.stadiumActive ? budget.stadiumExtra * price.extraConfetti : 0,
+      extraConfettiCents: budget.stadiumExtra * price.extraConfetti,
       technicianCents,
       laserCents,
       subtotalCents: co2Cents + co2PistaCents + stadiumCents + budget.technicians * price.technician + laserCents,
