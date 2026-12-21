@@ -28,6 +28,7 @@
       co2PistaSeconds: 60,
       co2PistaUnitCents: null,
       stadiumPackages: 0,
+      stadiumActive: false,
       stadiumExtra: 0,
       technicians: 0,
       laserActive: false,
@@ -69,6 +70,7 @@
       co2PistaSeconds: integer(budget.co2PistaSeconds, 1, maxSeconds, 60),
       co2PistaUnitCents: integer(budget.co2PistaUnitCents, 0, maxUnitCents, null),
       stadiumPackages: integer(budget.stadiumPackages, 0, maxQuantity, 0),
+      stadiumActive: budget.stadiumActive === true || Number(budget.stadiumPackages) > 0,
       stadiumExtra: integer(budget.stadiumExtra ?? budget.extraConfetti, 0, maxQuantity, 0),
       technicians: integer(budget.technicians, 0, maxQuantity, 0),
       laserActive: budget.laserActive === true,
@@ -80,7 +82,7 @@
     const budget = normalizeBudget(value);
     const co2Cents = budget.co2Machines * (budget.co2UnitCents ?? 0);
     const co2PistaCents = budget.co2PistaMachines * (budget.co2PistaUnitCents ?? 0);
-    const stadiumCents = budget.stadiumPackages * price.stadium + budget.stadiumExtra * price.extraConfetti;
+    const stadiumCents = (budget.stadiumActive ? price.stadium : 0) + budget.stadiumExtra * price.extraConfetti;
     const technicianCents = budget.technicians * price.technician;
     const laserCents = budget.laserActive ? budget.laserMachines * price.laser : 0;
 
@@ -171,9 +173,9 @@
           <h3>Stadium Shot + 4 momentos</h3>
           ${linePrice("stadium", money(amounts.stadiumCents))}
         </div>
-        <p class="budget-note">${money(price.stadium)} por pacote · 4 momentos inclusos</p>
+        <p class="budget-note">${money(price.stadium)} fixos · 4 momentos inclusos</p>
         <div class="budget-field-grid">
-          ${numberField("stadiumPackages", "Pacotes", budget.stadiumPackages)}
+          <label class="budget-toggle" for="budget-stadiumActive"><input id="budget-stadiumActive" data-budget-field="stadiumActive" type="checkbox" ${budget.stadiumActive ? "checked" : ""}><span>Ativar Stadium Shot</span></label>
         </div>
       </section>
       <section class="budget-card">
@@ -288,12 +290,12 @@
         `${budget.co2Machines} × ${budget.co2Seconds} s por máquina${unit}`,
         amounts.pendingCo2 ? "A definir" : money(amounts.co2Cents)));
     }
-    if (budget.stadiumPackages > 0) {
+    if (budget.stadiumActive) {
       rows.push(summaryLine("Stadium Shot",
-        `${budget.stadiumPackages} × ${money(price.stadium)} · ${4 * budget.stadiumPackages + budget.stadiumExtra} momentos`,
+        `${money(price.stadium)} fixos · ${4 + budget.stadiumExtra} momentos`,
         money(amounts.stadiumCents)));
     }
-    if (budget.stadiumExtra > 0 && budget.stadiumPackages === 0) {
+    if (budget.stadiumExtra > 0 && !budget.stadiumActive) {
       rows.push(summaryLine("Momentos extras do Stadium Shot",
         `${budget.stadiumExtra} × ${money(price.extraConfetti)}`, money(amounts.extraConfettiCents)));
     }
