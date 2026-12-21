@@ -132,7 +132,7 @@
     return `<div class="budget-editor">
       <section class="budget-card">
         <div class="budget-heading">
-          <h3>Simuladoras de CO₂</h3>
+        <h3>Simuladora de CO₂ (PALCO)</h3>
           ${linePrice("co2", amounts.pendingCo2 ? "A definir" : money(amounts.co2Cents))}
         </div>
         <p class="budget-note">Você pode definir o valor por máquina depois.</p>

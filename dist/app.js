@@ -7,6 +7,7 @@
   const content = document.getElementById("content");
   const toast = document.getElementById("toast");
   const locations = ["P12 Jurerê", "Milk Club"];
+  const producers = ["Camila Spuldaro", "Victor Pasqual", "Camila Spuldaro & Victor Pasqual"];
   const statuses = ["Em planejamento", "Em produção", "Finalizado"];
   const steps = ["Evento", "Line-up", "Efeitos e técnicos", "Setup", "Revisão"];
   const equipmentOptions = ["CDJ-3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE", "Xone:96", "Microfone"];
@@ -72,7 +73,7 @@
     const otherFx = Array.isArray(record.otherFx) ? record.otherFx : fx.filter((item) =>
       !/co\s*2|stadium shot|papel picado|laser/i.test(item.normalize("NFKD")));
     const line = Array.isArray(record.line) ? record.line.filter((item) =>
-      Array.isArray(item) && item.length >= 3).map((item) => item.slice(0, 3).map(String)) : [];
+      Array.isArray(item) && item.length >= 3).map((item) => [String(item[0]), String(item[1]), String(item[2]), item[3] === true]) : [];
     return {
       id: String(record.id || ""),
       name: String(record.name || ""),
@@ -293,7 +294,8 @@
   function lineList(record, editable = false) {
     if (!record.line.length) return '<p class="muted">Nenhuma atração cadastrada.</p>';
     return '<ul class="item-list">' + orderedLine(record).map(({item, index}) =>
-      '<li class="item-row"><div class="item-main"><strong>' + escapeHTML(item[0]) + '</strong><small>' +
+      '<li class="item-row ' + (item[3] ? 'headline' : '') + '"><div class="item-main"><strong>' + escapeHTML(item[0]) +
+      (item[3] ? ' <span class="badge headline-badge">Headline</span>' : '') + '</strong><small>' +
       timeRange(item[1], item[2]) + '</small></div>' + (editable
         ? '<div class="item-actions"><button class="button quiet" type="button" data-action="edit-artist" data-index="' + index +
           '">Editar</button><button class="button quiet" type="button" data-action="remove-artist" data-index="' + index + '">Remover</button></div>'
@@ -369,18 +371,19 @@
       inputField("Início", "start", record.start, 'type="time" required') +
       inputField("Fim", "end", record.end, 'type="time" required') +
       '<p class="field-note field-wide">Um horário de fim anterior ao início indica encerramento no dia seguinte.</p>' +
-      inputField("Produtor responsável", "producer", record.producer, 'required maxlength="100" placeholder="Nome completo"') +
+      selectField("Produtor responsável", "producer", producers, record.producer) +
       inputField("Contato do produtor", "phone", record.phone, 'type="tel" maxlength="32" placeholder="(48) 99999-9999"') +
-      inputField("Link do grupo no WhatsApp", "group", record.group, 'type="url" maxlength="250" placeholder="https://chat.whatsapp.com/…"', true) +
       selectField("Status do evento", "status", statuses, record.status) + '</div>';
   }
 
   function artistFields(record) {
     const item = record.line[wizard.artistIndex] || ["", "", ""];
     return lineList(record, true) + '<div class="field-grid">' +
+      inputField("Link do grupo no WhatsApp", "group", record.group, 'type="url" maxlength="250" placeholder="https://chat.whatsapp.com/…"', true) +
       inputField("Nome da atração", "artist", item[0], 'maxlength="100" placeholder="Artista ou apresentação"', true) +
       inputField("Início da atração", "artistStart", item[1], 'type="time"') +
       inputField("Fim da atração", "artistEnd", item[2], 'type="time"') +
+      '<label class="check-option field-wide" for="artistHeadline"><input id="artistHeadline" type="checkbox" ' + (item[3] ? 'checked' : '') + '> <span>Marcar como headline</span></label>' +
       '</div><div class="actions"><button class="button secondary" type="button" data-action="add-artist">' +
       (wizard.artistIndex >= 0 ? "Salvar atração" : "Adicionar atração") + '</button>' +
       (wizard.artistIndex >= 0 ? '<button class="button quiet" type="button" data-action="cancel-artist">Cancelar edição</button>' : '') + '</div>';
@@ -463,16 +466,13 @@
 
   function readEventFields(form, validate) {
     const record = wizard.record;
-    const keys = ["name", "date", "place", "start", "end", "producer", "phone", "group", "status"];
+    const keys = ["name", "date", "place", "start", "end", "producer", "phone", "status"];
     for (const key of keys) record[key] = form.elements[key].value.trim();
     if (!validate) return true;
     const required = keys.find((key) => form.elements[key].required && !record[key]);
     if (required) return formError("Preencha os dados obrigatórios do evento.", form.elements[required]);
     if (record.end === record.start) return formError("Informe um horário de fim diferente do início.", form.elements.end);
     if (record.phone && !phoneNumber(record.phone)) return formError("Informe um telefone válido com DDD.", form.elements.phone);
-    if (record.group && !groupUrl(record.group)) {
-      return formError("Cole um link de convite do grupo que comece com https://chat.whatsapp.com/.", form.elements.group);
-    }
     return true;
   }
 
@@ -483,8 +483,12 @@
   }
 
   function readArtist(form, required) {
+    const group = form.elements.group.value.trim();
     const item = ["artist", "artistStart", "artistEnd"].map((name) => form.elements[name].value.trim());
-    if (!required && wizard.artistIndex < 0 && item.every((value) => !value)) return true;
+    item.push(form.elements.artistHeadline.checked);
+    if (!required && wizard.artistIndex < 0 && item.slice(0, 3).every((value) => !value)) return true;
+    if (group && !groupUrl(group)) return formError("Cole um link de convite válido do WhatsApp.", form.elements.group);
+    wizard.record.group = group;
     if (item.some((value) => !value)) return formError("Preencha o nome e os dois horários da atração.", form.elements.artist);
     if (!artistFits(wizard.record, item[1], item[2])) {
       return formError("A atração precisa iniciar e terminar dentro do horário do evento.", form.elements.artistStart);

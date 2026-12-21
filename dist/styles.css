@@ -313,6 +313,8 @@ select {
 .item-main { min-width: 0; }
 .item-main small { display: block; font-size: .875rem; }
 .item-actions { display: flex; flex-wrap: wrap; gap: 3px; }
+.item-row.headline { padding: 13px 12px; margin: 4px 0; border: 1px solid #6d852e; border-radius: 11px; background: #242d17; }
+.headline-badge { margin-left: 6px; color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-size: .75rem; }
 .check-option {
   display: flex;
   min-height: 46px;
@@ -348,6 +350,7 @@ select {
 .toast:empty { display: none; }
 
 .budget-editor, .budget-summary { display: grid; gap: 10px; min-width: 0; }
+.budget-editor .budget-card:nth-child(n+2) { display: none; }
 .budget-card { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--line); border-radius: 13px; background: #151712; }
 .budget-heading { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 5px 10px; }
 .budget-heading h3 { font-size: 1rem; }
