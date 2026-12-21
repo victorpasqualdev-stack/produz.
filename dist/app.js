@@ -2,6 +2,7 @@
   "use strict";
 
   const storageKey = "produz-events";
+  const resetKey = "produz-events-reset-2026-12-21";
   const budget = window.ProduzBudget;
   const content = document.getElementById("content");
   const toast = document.getElementById("toast");
@@ -93,6 +94,11 @@
 
   function loadRecords() {
     try {
+      if (!localStorage.getItem(resetKey)) {
+        localStorage.setItem(storageKey, JSON.stringify([]));
+        localStorage.setItem(resetKey, "done");
+        return [];
+      }
       const raw = localStorage.getItem(storageKey);
       if (raw === null) return [];
       const saved = JSON.parse(raw);
