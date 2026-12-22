@@ -44,7 +44,7 @@
   let storageWarning = "";
   let pendingDeleteId = "";
   const rooms = window.ProduzRooms({
-    content, escapeHTML, orderedLine, formatTimeInput, saveRooms,
+    content, escapeHTML, orderedLine, timelinePosition, timeInMinutes, formatTimeInput, saveRooms,
     getRecord: (id) => wizard?.record || records.find((record) => record.id === id),
     editLine: (record) => {
       if (wizard) moveStep(1, false);

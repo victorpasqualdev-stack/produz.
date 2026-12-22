@@ -85,6 +85,11 @@
           </div>
         </fieldset>
         <div class="field">
+          <label for="scheduleOccupant">Ocupante no cronograma (opcional)</label>
+          <input id="scheduleOccupant" name="scheduleOccupant" maxlength="150" aria-describedby="occupantHint">
+          <p class="muted" id="occupantHint">Para separar integrantes, escreva quem vai usar o espaço. Em branco, usamos o nome da atração ou da equipe.</p>
+        </div>
+        <div class="field">
           <label for="roomName">Nome do camarim *</label>
           <select id="roomName" name="roomName" required></select>
         </div>
@@ -114,6 +119,27 @@
         <button class="button primary" type="submit">Salvar camarim</button>
       </footer>
     </form>
+  </dialog>
+  <dialog class="room-dialog schedule-dialog" id="scheduleDialog" aria-labelledby="scheduleTitle">
+    <div class="room-form">
+      <header class="room-dialog-head">
+        <h2 id="scheduleTitle">Cronograma de camarins</h2>
+        <button type="button" class="button icon-button" id="closeSchedule" aria-label="Fechar cronograma">×</button>
+      </header>
+      <div class="room-dialog-body">
+        <p class="muted" id="scheduleHint">Texto pronto para o WhatsApp. Você pode ajustar a mensagem antes de copiar sem alterar o evento.</p>
+        <textarea id="scheduleText" aria-label="Mensagem do cronograma" aria-describedby="scheduleHint" spellcheck="false"></textarea>
+      </div>
+      <footer class="room-dialog-foot">
+        <p id="scheduleStatus" role="status" aria-live="polite"></p>
+        <button type="button" class="button primary" id="copySchedule">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+            <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/>
+          </svg>
+          Copiar cronograma
+        </button>
+      </footer>
+    </div>
   </dialog>
   <div class="modal-backdrop" id="confirmModal" hidden><div class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"><h2 id="confirmTitle">Excluir evento?</h2><p>Essa ação remove o evento e todos os dados dele deste navegador.</p><div class="modal-actions"><button class="button secondary" type="button" data-modal-action="cancel">Cancelar</button><button class="button danger" type="button" data-modal-action="confirm">Excluir evento</button></div></div></div>
   <noscript>Ative o JavaScript para abrir a agenda de produção.</noscript>

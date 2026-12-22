@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const spaces = ["Camarim Principal", "Camarim 1", "Camarim 2", "Camarim 7", "Camarim 1 e 2"];
+  const spaces = ["Camarim Principal", "Camarim 1", "Camarim 2", "Camarim 7", "Camarim 1 e 2", "Pátio"];
   const parts = (name) => name === "Camarim 1 e 2" ? ["Camarim 1", "Camarim 2"] : [name];
   const overlap = (a, b) => parts(a).some((part) => parts(b).includes(part));
 
@@ -26,6 +26,7 @@
       name: room.name,
       joined: joinedSpaces(room.name, room.joined),
       occupant: room.occupant === "Equipe" ? "Equipe" : "Artista",
+      scheduleOccupant: String(room.scheduleOccupant || "").trim(),
       artistId: String(room.artistId || ""),
       kitchenTime: String(room.kitchenTime || ""),
       deliveryTime: deliveryTime(headline(line, String(room.artistId || ""))?.[1]),
@@ -36,14 +37,98 @@
     return line.find((item) => item[3] && item[4] === id);
   }
 
-  window.ProduzRooms = function ({ content, escapeHTML, orderedLine, formatTimeInput, getRecord, saveRooms, editLine }) {
+  function defaultOccupant(artist, type) {
+    if (!artist) return "";
+    return (type === "Equipe" ? "Equipe " : "") + artist[0];
+  }
+
+  function scheduleHour(minutes) {
+    const clock = ((minutes % 1440) + 1440) % 1440;
+    const remainder = clock % 60;
+    return Math.floor(clock / 60) + "h" + (remainder ? String(remainder).padStart(2, "0") : "");
+  }
+
+  function orderedRooms(record, line) {
+    const order = new Map(line.map(({ item }, index) => [item[4], index]));
+    return record.rooms.map((room, index) => ({ room, index }))
+      .sort((a, b) => (order.get(a.room.artistId) ?? -1) - (order.get(b.room.artistId) ?? -1));
+  }
+
+  window.ProduzRooms = function ({ content, escapeHTML, orderedLine, timelinePosition, timeInMinutes, formatTimeInput, getRecord, saveRooms, editLine }) {
     const dialog = document.getElementById("roomDialog");
     const form = document.getElementById("roomForm");
     const fields = form.elements;
     const artistChoices = form.querySelector(".room-artists");
     const spaceChoices = form.querySelector(".room-spaces");
     const error = document.getElementById("roomError");
+    const scheduleDialog = document.getElementById("scheduleDialog");
+    const scheduleText = document.getElementById("scheduleText");
+    const scheduleStatus = document.getElementById("scheduleStatus");
     let editing = null;
+
+    function buildSchedule(record) {
+      const line = orderedLine(record);
+      const date = record.date.split("-").reverse().join("/");
+      const rows = ["*" + record.name.toLocaleUpperCase("pt-BR") + " - " + date + "*", "", "*LINE:*"];
+      for (const { item } of line) {
+        rows.push(item[1] + " - " + item[2] + " " + item[0].toLocaleUpperCase("pt-BR"));
+      }
+
+      rows.push("", "Camarins:");
+      const times = new Map();
+      for (const { room } of orderedRooms(record, line)) {
+        const artist = headline(record.line, room.artistId);
+        if (!artist) continue;
+        const names = [room.name, ...room.joined];
+        const occupant = room.scheduleOccupant || defaultOccupant(artist, room.occupant);
+        rows.push(names.join(" + ") + " - " + occupant);
+
+        // Each call belongs to the day of its show or the preceding night, even before doors open.
+        const show = timelinePosition(record, artist[1]);
+        const addTime = (time, type) => {
+          if (!time) return;
+          const beforeShow = (timeInMinutes(artist[1]) - timeInMinutes(time) + 1440) % 1440;
+          const minute = show - beforeShow;
+          if (!times.has(minute)) times.set(minute, { kitchen: new Set(), delivery: new Set() });
+          const group = times.get(minute)[type];
+          for (const name of names) group.add(name);
+        };
+        addTime(room.kitchenTime, "kitchen");
+        addTime(deliveryTime(artist[1]), "delivery");
+      }
+      rows.push("", "Horários:");
+      for (const [minute, group] of [...times].sort(([a], [b]) => a - b)) {
+        const hour = scheduleHour(minute);
+        if (group.kitchen.size) rows.push(hour + " Cozinha sobe - " + [...group.kitchen].join(", "));
+        if (group.delivery.size) rows.push(hour + " Entrega camarins: " + [...group.delivery].join(", "));
+      }
+      return rows.join("\n");
+    }
+
+    function openSchedule(record) {
+      scheduleText.value = buildSchedule(record);
+      scheduleStatus.textContent = "";
+      scheduleDialog.showModal();
+      scheduleText.scrollTop = 0;
+    }
+
+    document.getElementById("closeSchedule").addEventListener("click", () => scheduleDialog.close());
+    scheduleText.addEventListener("input", () => { scheduleStatus.textContent = ""; });
+    document.getElementById("copySchedule").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(scheduleText.value);
+      } catch {
+        scheduleText.focus();
+        scheduleText.select();
+        try {
+          if (!document.execCommand("copy")) throw new Error();
+        } catch {
+          scheduleStatus.textContent = "Texto selecionado. Use a opção Copiar do seu dispositivo.";
+          return;
+        }
+      }
+      scheduleStatus.textContent = "Cronograma copiado!";
+    });
 
     function card(record, room, index, editable) {
       const artist = headline(record.line, room.artistId);
@@ -53,7 +138,8 @@
       const hour = (title, value) => '<div><dt>' + title + '</dt><dd>' + escapeHTML(value || "A definir") + '</dd></div>';
       return '<article class="room-card" data-room-index="' + index + '">' +
         '<div class="room-card-head"><h3>' + escapeHTML(label) + '</h3><span class="badge planned">' + room.occupant + '</span></div>' +
-        (artist ? '<p class="room-occupant">' + escapeHTML(artist[0]) + '</p>' :
+        (artist ? '<p class="room-occupant">' + escapeHTML(room.scheduleOccupant || artist[0]) + '</p>' +
+          (room.scheduleOccupant ? '<small class="muted">' + escapeHTML(artist[0]) + '</small>' : '') :
           '<p class="room-warning">A atração saiu dos headlines. Edite o camarim para escolher outro artista ou remova a reserva.</p>') +
         '<dl class="room-hours">' + hour("Horário do show", artist?.[1]) + hour("Cozinha sobe", room.kitchenTime) +
         hour("Entrega do camarim" + (previousDay ? '<small class="muted">Dia anterior ao show</small>' : ''), delivery) + '</dl>' +
@@ -69,16 +155,17 @@
     function render(record, editable = false) {
       const count = record.rooms.length;
       if (!editable && !count) return '<p class="muted">Nenhum camarim configurado.</p>';
-      const artists = orderedLine(record).filter(({ item }) => item[3]);
-      const order = artists.map(({ item }) => item[4]);
-      const list = record.rooms.map((room, index) => ({ room, index }))
-        .sort((a, b) => order.indexOf(a.room.artistId) - order.indexOf(b.room.artistId))
+      const line = orderedLine(record);
+      const artists = line.filter(({ item }) => item[3]);
+      const list = orderedRooms(record, line)
         .map(({ room, index }) => card(record, room, index, editable)).join("");
       const toolbar = '<div class="room-toolbar"><span class="muted">' + count + (count === 1 ? ' reserva' : ' reservas') + '</span>' +
+        (count ? '<button class="button secondary" type="button" data-room-action="schedule"' +
+          (hasUnassigned(record) ? ' disabled' : '') + '>Gerar cronograma</button>' : '') +
         (artists.length ? '<button class="button primary" type="button" data-room-action="add">＋ Adicionar camarim</button>' :
           '<button class="button secondary" type="button" data-room-action="line">Editar line-up</button>') + '</div>';
       const empty = '<div class="room-empty"><h3>Nenhum camarim configurado</h3>' +
-        '<p class="muted">Reserve um espaço para o artista ou para a equipe. Você pode fazer isso depois.</p></div>';
+        '<p class="muted">Adicione uma reserva para gerar o cronograma. Você também pode fazer isso depois.</p></div>';
       const note = '<p class="room-warning">Marque pelo menos uma atração como headline no line-up para configurar camarins.</p>';
       return '<div data-room-event="' + escapeHTML(record.id) + '">' + (editable ? toolbar : '') +
         (!artists.length ? note : '') + '<div class="room-list">' + (list || empty) + '</div></div>';
@@ -115,6 +202,10 @@
         : "Entrega automática 2h antes do show.";
     }
 
+    function updateOccupantHint(artist) {
+      fields.scheduleOccupant.placeholder = defaultOccupant(artist, fields.occupant.value) || "Nome e observação";
+    }
+
     function open(record, index) {
       const artists = orderedLine(record).filter(({ item }) => item[3]);
       if (!artists.length) return;
@@ -131,7 +222,10 @@
         spaces.map((space) => '<option>' + space + '</option>').join("");
       fields.roomName.value = room?.name || "";
       renderSpaceOptions(room?.joined);
-      updateTimes(headline(record.line, selected));
+      const artist = headline(record.line, selected);
+      updateTimes(artist);
+      fields.scheduleOccupant.value = room?.scheduleOccupant || "";
+      updateOccupantHint(artist);
       fields.kitchenTime.value = room?.kitchenTime || "";
       error.hidden = true;
       dialog.showModal();
@@ -153,7 +247,11 @@
     });
     form.addEventListener("change", (event) => {
       const field = event.target;
-      if (field.name === "roomArtist") updateTimes(headline(editing.record.line, field.value));
+      if (field.name === "roomArtist" || field.name === "occupant") {
+        const artist = headline(editing.record.line, artistChoices.querySelector("input:checked")?.value);
+        updateOccupantHint(artist);
+        if (field.name === "roomArtist") updateTimes(artist);
+      }
       if (field.name === "roomName") renderSpaceOptions(checkedSpaces());
       if (field.name === "joined") updateSpaceOptions();
     });
@@ -174,6 +272,7 @@
       const rooms = record.rooms.slice();
       rooms[index] = {
         name: fields.roomName.value, joined: checkedSpaces(), artistId, occupant: fields.occupant.value,
+        scheduleOccupant: fields.scheduleOccupant.value.trim(),
         kitchenTime: fields.kitchenTime.value, deliveryTime: deliveryTime(artist[1]),
       };
       if (!saveRooms(record, rooms)) return invalid("Não foi possível salvar o camarim. Verifique o espaço no navegador.");
@@ -187,6 +286,7 @@
       const record = getRecord(button.closest("[data-room-event]").dataset.roomEvent);
       if (!record) return;
       const action = button.dataset.roomAction;
+      if (action === "schedule") return openSchedule(record);
       if (action === "line") return editLine(record);
       if (action === "add") return open(record, record.rooms.length);
       const article = button.closest("[data-room-index]");
@@ -194,7 +294,7 @@
       if (action === "edit") return open(record, index);
       if (action === "confirm") {
         if (saveRooms(record, record.rooms.filter((_, i) => i !== index))) {
-          content.querySelector(".room-toolbar button")?.focus({ preventScroll: true });
+          content.querySelector('.room-toolbar [data-room-action="add"], .room-toolbar [data-room-action="line"]')?.focus({ preventScroll: true });
         }
         return;
       }
@@ -203,10 +303,16 @@
       article.querySelector(action === "remove" ? '[data-room-action="cancel"]' : '[data-room-action="remove"]').focus();
     });
 
+    function hasUnassigned(record) {
+      return record.rooms.some((room) => !headline(record.line, room.artistId));
+    }
+
     return {
-      render, normalize,
-      hasUnassigned: (record) => record.rooms.some((room) => !headline(record.line, room.artistId)),
-      close() { if (dialog.open) dialog.close(); },
+      render, normalize, hasUnassigned,
+      close() {
+        if (dialog.open) dialog.close();
+        if (scheduleDialog.open) scheduleDialog.close();
+      },
     };
   };
 })();
