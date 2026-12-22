@@ -99,7 +99,7 @@
       rows.push("", "Horários:");
       for (const [minute, group] of [...times].sort(([a], [b]) => a - b)) {
         const hour = scheduleHour(minute);
-        if (group.kitchen.size) rows.push(hour + " Cozinha sobe - " + [...group.kitchen].join(", "));
+        if (group.kitchen.size) rows.push("*" + hour + " Cozinha sobe - " + [...group.kitchen].join(", ") + "*");
         if (group.delivery.size) rows.push(hour + " Entrega camarins: " + [...group.delivery].join(", "));
       }
       return rows.join("\n");
