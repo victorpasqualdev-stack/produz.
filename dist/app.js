@@ -2,7 +2,6 @@
   "use strict";
 
   const storageKey = "produz-events";
-  const resetKey = "produz-events-reset-2026-12-21";
   const budget = window.ProduzBudget;
   const content = document.getElementById("content");
   const toast = document.getElementById("toast");
@@ -11,7 +10,10 @@
   const eventAreas = ["Piscina", "Palco"];
   const producers = ["Camila Spuldaro", "Victor Pasqual", "Camila Spuldaro & Victor Pasqual"];
   const statuses = ["Em planejamento", "Em produção", "Finalizado"];
-  const steps = ["Evento", "Line-up", "Efeitos e técnicos", "Setup", "Revisão"];
+  const steps = ["Evento", "Line-up", "Camarins", "Efeitos e técnicos", "Setup", "Revisão"];
+  const roomStep = steps.indexOf("Camarins");
+  const effectsStep = steps.indexOf("Efeitos e técnicos");
+  const setupStep = steps.indexOf("Setup");
   const equipmentOptions = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE", "DJM-900nxs2"];
   const houseEquipment = ["CDJ 3000", "DJM-A9", "DJM-900nxs2"];
   const workDjEquipment = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE"];
@@ -25,7 +27,19 @@
   let wizard = null;
   let storageWarning = "";
   let pendingDeleteId = "";
+  const rooms = window.ProduzRooms({
+    content, escapeHTML, orderedLine, formatTimeInput, saveRooms,
+    getRecord: (id) => wizard?.record || records.find((record) => record.id === id),
+    editLine: (record) => {
+      if (wizard) moveStep(1, false);
+      else location.hash = eventHref(record, true) + "/line-up";
+    },
+  });
   let records = loadRecords();
+
+  function newId() {
+    return window.crypto?.randomUUID?.() || Date.now() + "-" + Math.random().toString(36).slice(2);
+  }
 
   function escapeHTML(value) {
     const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -95,8 +109,10 @@
     const fx = Array.isArray(record.fx) ? record.fx.filter((item) => typeof item === "string") : [];
     const otherFx = Array.isArray(record.otherFx) ? record.otherFx : fx.filter((item) =>
       !/co\s*2|stadium shot|papel picado|laser/i.test(item.normalize("NFKD")));
+    // The last field links reservations to a performance even after a rename or a line-up change.
     const line = Array.isArray(record.line) ? record.line.filter((item) =>
-      Array.isArray(item) && item.length >= 3).map((item) => [String(item[0]), String(item[1]), String(item[2]), item[3] === true]) : [];
+      Array.isArray(item) && item.length >= 3).map((item) =>
+      [String(item[0]), String(item[1]), String(item[2]), item[3] === true, String(item[4] || newId())]) : [];
     return {
       id: String(record.id || ""),
       name: String(record.name || ""),
@@ -110,6 +126,7 @@
       group: String(record.group || ""),
       status: statuses.includes(record.status) ? record.status : statuses[0],
       line,
+      rooms: rooms.normalize(record.rooms),
       otherFx: otherFx.filter((item) => typeof item === "string"),
       budget: budget.normalizeBudget(record.budget, fx),
       effectsByArtist: record.effectsByArtist && typeof record.effectsByArtist === "object" ? Object.fromEntries(
@@ -122,11 +139,6 @@
 
   function loadRecords() {
     try {
-      if (!localStorage.getItem(resetKey)) {
-        localStorage.setItem(storageKey, JSON.stringify([]));
-        localStorage.setItem(resetKey, "done");
-        return [];
-      }
       const raw = localStorage.getItem(storageKey);
       if (raw === null) return [];
       const saved = JSON.parse(raw);
@@ -157,8 +169,9 @@
   }
 
   function renderRoute(focus = true) {
+    rooms.close();
     const hash = location.hash.slice(1);
-    const match = hash.match(/^evento\/([^/]+)(\/editar)?$/);
+    const match = hash.match(/^evento\/([^/]+)(\/editar(\/line-up)?)?$/);
     let record;
     if (match) {
       try { record = records.find((item) => item.id === decodeURIComponent(match[1])); } catch {}
@@ -166,7 +179,7 @@
 
     if (hash === "novo" || (record && match[2])) {
       if (wizard?.key !== hash) {
-        wizard = { key: hash, step: 0, record: record ? normalizeRecord(record) : blankRecord(), artistIndex: -1, artistDraft: ["", "", "", false], effectArtistIndex: 0 };
+        wizard = { key: hash, step: match?.[3] ? 1 : 0, record: record ? normalizeRecord(record) : blankRecord(), artistIndex: -1, effectArtistIndex: 0 };
       }
       renderEditor();
     } else {
@@ -238,7 +251,7 @@
     const today = todayInBrazil();
     content.innerHTML = [
       '<section class="hero"><div><span class="eyebrow">Agenda de produção</span>',
-      '<h1 tabindex="-1">Eventos</h1><p class="lede">Planeje o line-up, acompanhe os custos e organize o setup de cada produção.</p></div>',
+      '<h1 tabindex="-1">Eventos</h1><p class="lede">Organize o line-up, os camarins, os custos e o setup de cada produção.</p></div>',
       '<a class="button primary" href="#novo"><span aria-hidden="true">＋</span> Novo evento</a></section>',
       '<div class="metrics">',
       dashboardMetric("Eventos cadastrados", actual.length, "▦"),
@@ -386,6 +399,7 @@
       eventHref(record, true) + '">Editar evento</a><button class="button quiet danger" type="button" data-action="delete-event" data-id="' + escapeHTML(record.id) + '">Excluir evento</button></div></div></header>',
       '<div class="detail-grid"><div class="main-column">' +
         panel("Line-up", lineList(record)) +
+        panel("Camarins", rooms.render(record, true)) +
         panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget, {hideTotal: true}) + '</div>' + otherEffects(record) + consolidatedEffects(record)) +
         panel("Setup técnico", equipmentList(record)) +
       '</div><aside class="aside-column">' +
@@ -420,14 +434,14 @@
   }
 
   function artistFields(record) {
-    const item = record.line[wizard.artistIndex] || wizard.artistDraft || ["", "", "", false];
-    const groupField = item[3] ? inputField("Link do grupo no WhatsApp", "group", record.group, 'type="url" maxlength="250" placeholder="https://chat.whatsapp.com/…"', true) : '';
+    const item = record.line[wizard.artistIndex] || ["", "", "", false];
     return lineList(record, true) + '<div class="field-grid">' +
-      groupField +
       inputField("Nome da atração", "artist", item[0], 'maxlength="100" placeholder="Artista ou apresentação"', true) +
       inputField("Início da atração", "artistStart", item[1], 'type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM"') +
       inputField("Fim da atração", "artistEnd", item[2], 'type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM"') +
       '<label class="check-option field-wide" for="artistHeadline"><input id="artistHeadline" type="checkbox" ' + (item[3] ? 'checked' : '') + '> <span>Marcar como headline</span></label>' +
+      '<div class="field-wide" id="artist-group"' + (item[3] ? '' : ' hidden') + '>' +
+      inputField("Link do grupo no WhatsApp", "group", record.group, 'type="url" maxlength="250" placeholder="https://chat.whatsapp.com/…"') + '</div>' +
       '</div><div class="actions"><button class="button secondary" type="button" data-action="add-artist">' +
       (wizard.artistIndex >= 0 ? "Salvar atração" : "Adicionar atração") + '</button>' +
       (wizard.artistIndex >= 0 ? '<button class="button quiet" type="button" data-action="cancel-artist">Cancelar edição</button>' : '') + '</div>';
@@ -451,6 +465,7 @@
     return panel("Informações do evento", overview(record) + infoList([
       ["Grupo do WhatsApp", groupUrl(record.group) ? "Link cadastrado" : "Não informado"],
     ])) + panel("Line-up", lineList(record)) +
+      panel("Camarins", rooms.render(record)) +
       panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget, {hideTotal: true}) + '</div>' + consolidatedEffects(record)) +
       panel("Setup técnico", equipmentList(record));
   }
@@ -522,10 +537,11 @@
     const { record, step } = wizard;
     const total = budget.calculateBudget(record.budget);
     const back = record.id ? eventHref(record) : "#eventos";
-    const stepTitle = ["Informações do evento", "Line-up e horários", "Efeitos e técnicos", "Equipamentos do setup", "Revisão do evento"][step];
+    const stepTitle = ["Informações do evento", "Line-up e horários", "Camarins", "Efeitos e técnicos", "Equipamentos do setup", "Revisão do evento"][step];
     const stepBody = [
       () => eventFields(record),
       () => artistFields(record),
+      () => rooms.render(record, true),
       () => effectsEditor(record),
       () => equipmentFields(record),
       () => reviewFields(record),
@@ -537,16 +553,17 @@
       '<h1 tabindex="-1">' + stepTitle + '</h1></div></div></header>',
       stepProgress(),
       '<div class="editor-grid"><form id="event-editor" class="main-column" novalidate>',
-      step === 4 ? stepBody : '<section class="panel">' + stepBody + '</section>',
+      step === steps.length - 1 ? stepBody : '<section class="panel">' + stepBody + '</section>',
       '<p id="form-error" class="form-error" role="alert" hidden></p>',
       '<div class="actions wizard-actions">',
       step > 0 ? '<button class="button secondary" type="button" data-action="back">Voltar</button>' : '',
       '<button class="button primary" type="submit">' +
-        (step === 4 ? (record.id ? "Salvar alterações" : "Finalizar evento") : "Continuar") + '</button></div></form>',
+        (step === steps.length - 1 ? (record.id ? "Salvar alterações" : "Finalizar evento") : "Continuar") + '</button></div></form>',
       '<aside class="aside-column">' + panel("Resumo da produção", infoList([
         ["Evento", escapeHTML(record.name || "A definir")],
         ["Local", escapeHTML(record.place)],
         ["Atrações", record.line.length],
+        ["Camarins", record.rooms.length],
         ['<span data-aside-total-label>' + (total.pendingCo2 ? "Subtotal definido" : "Efeitos e técnicos") + '</span>',
           '<strong data-aside-total>' + amount(total.subtotalCents) + '</strong>'],
       ]) + '<p class="field-note">Os eventos ficam salvos neste navegador.</p>') + '</aside></div>',
@@ -584,20 +601,20 @@
   }
 
   function readArtist(form, required) {
-    const group = form.elements.group?.value.trim() || wizard.record.group;
+    const group = form.elements.group.value.trim();
     const item = ["artist", "artistStart", "artistEnd"].map((name) => form.elements[name].value.trim());
     item.push(form.elements.artistHeadline.checked);
     if (!required && wizard.artistIndex < 0 && item.slice(0, 3).every((value) => !value)) return true;
     if (item[3] && group && !groupUrl(group)) return formError("Cole um link de convite válido do WhatsApp.", form.elements.group);
-    wizard.record.group = group;
     if (item.slice(0, 3).some((value) => !value)) return formError("Preencha o nome e os dois horários da atração.", form.elements.artist);
     if (![item[1], item[2]].every((time) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time))) return formError("Informe os horários da atração no formato HH:MM.", form.elements.artistStart);
     if (!artistFits(wizard.record, item[1], item[2])) {
       return formError("A atração precisa iniciar e terminar dentro do horário do evento.", form.elements.artistStart);
     }
+    if (item[3]) wizard.record.group = group;
+    item.push(wizard.record.line[wizard.artistIndex]?.[4] || newId());
     if (wizard.artistIndex >= 0) wizard.record.line[wizard.artistIndex] = item;
     else wizard.record.line.push(item);
-    wizard.artistDraft = ["", "", "", false];
     wizard.artistIndex = -1;
     return true;
   }
@@ -619,7 +636,7 @@
 
   function updateEditorBudget(form) {
     const current = budget.updateBudgetEditor(form);
-    if (wizard.step === 2) wizard.record.effectsByArtist[String(wizard.effectArtistIndex)] = current;
+    if (wizard.step === effectsStep) wizard.record.effectsByArtist[String(wizard.effectArtistIndex)] = current;
     else wizard.record.budget = current;
     const total = budget.calculateBudget(current);
     content.querySelector("[data-aside-total-label]").textContent = total.pendingCo2 ? "Subtotal definido" : "Efeitos e técnicos";
@@ -636,22 +653,45 @@
         return formError("Revise as atrações que ficaram fora do horário do evento.");
       }
     }
-    if (wizard.step === 2) {
+    if (wizard.step === roomStep && validate && rooms.hasUnassigned(wizard.record)) {
+      return formError("Escolha um novo headline para os camarins sem artista ou remova essas reservas.");
+    }
+    if (wizard.step === effectsStep && wizard.record.line.length) {
       if (validate && !budget.validateBudgetEditor(form)) return;
       updateEditorBudget(form);
     }
-    if (wizard.step === 3 && !readSetup(form, validate)) return;
+    if (wizard.step === setupStep && !readSetup(form, validate)) return;
     wizard.artistIndex = -1;
     wizard.step = next;
     renderEditor();
     focusHeading();
   }
 
+  function saveRooms(record, reservations) {
+    if (wizard) {
+      record.rooms = reservations;
+      renderEditor();
+      return true;
+    }
+    const updated = { ...record, rooms: reservations };
+    const next = records.map((item) => item.id === record.id ? updated : item);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      showToast("Não foi possível salvar os camarins neste navegador.");
+      return false;
+    }
+    records = next;
+    renderDetails(updated);
+    showToast("Camarins atualizados.");
+    return true;
+  }
+
   function saveRecord() {
     const record = wizard.record;
     const edit = Boolean(record.id);
     const saved = normalizeRecord({
-      ...record, id: record.id || ("e-" + (window.crypto?.randomUUID?.() || Date.now() + "-" + Math.random().toString(36).slice(2))),
+      ...record, id: record.id || ("e-" + newId()),
     });
     const next = edit ? records.map((item) => item.id === saved.id ? saved : item) : [saved, ...records];
     try {
@@ -691,9 +731,13 @@
 
     if (action === "add-artist" && !readArtist(form, true)) return;
     if (action === "edit-artist") wizard.artistIndex = index;
-    if (action === "cancel-artist") { wizard.artistIndex = -1; wizard.artistDraft = ["", "", "", false]; }
+    if (action === "cancel-artist") wizard.artistIndex = -1;
     if (action === "remove-artist") {
       wizard.record.line.splice(index, 1);
+      wizard.record.effectsByArtist = Object.fromEntries(Object.entries(wizard.record.effectsByArtist)
+        .filter(([key]) => Number(key) !== index)
+        .map(([key, value]) => [Number(key) > index ? Number(key) - 1 : key, value]));
+      wizard.effectArtistIndex = 0;
       wizard.artistIndex = -1;
     }
     if (action === "add-equipment" && !readSetup(form, true, true)) return;
@@ -743,14 +787,7 @@
       return;
     }
     if (event.target.id === "artistHeadline") {
-      wizard.artistDraft = [
-        document.getElementById("artist")?.value.trim() || "",
-        document.getElementById("artistStart")?.value.trim() || "",
-        document.getElementById("artistEnd")?.value.trim() || "",
-        event.target.checked,
-      ];
-      renderEditor();
-      document.getElementById("artist")?.focus();
+      document.getElementById("artist-group").hidden = !event.target.checked;
       return;
     }
     if (event.target.id === "event-location") locationFilter = event.target.value;

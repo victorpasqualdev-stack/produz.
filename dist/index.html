@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101112">
-  <meta name="description" content="Agenda, line-up, orçamento e setup técnico da sua produção.">
+  <meta name="description" content="Agenda, line-up, camarins, orçamento e setup técnico da sua produção.">
   <title>Produz — Produção de eventos</title>
   <link rel="stylesheet" href="styles.css">
   <script src="budget.js" defer></script>
+  <script src="rooms.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -42,6 +43,57 @@
     <a class="nav-link" href="#novo" data-nav="new"><span class="icon" aria-hidden="true">＋</span> Novo evento</a>
   </nav>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <dialog class="room-dialog" id="roomDialog" aria-labelledby="roomTitle">
+    <form id="roomForm" class="room-form" autocomplete="off" novalidate>
+      <header class="room-dialog-head">
+        <div>
+          <h2 id="roomTitle">Configurar camarim</h2>
+          <p role="alert" id="roomError" hidden></p>
+        </div>
+        <button class="button icon-button" type="button" data-close-room aria-label="Fechar">×</button>
+      </header>
+      <div class="room-dialog-body">
+        <fieldset class="room-fieldset">
+          <legend>Artista (apenas headlines) *</legend>
+          <div class="room-choices room-artists"></div>
+        </fieldset>
+        <fieldset class="room-fieldset">
+          <legend>Tipo de ocupante</legend>
+          <div class="room-choices">
+            <label class="room-choice"><input type="radio" name="occupant" value="Artista" checked><span>Artista</span></label>
+            <label class="room-choice"><input type="radio" name="occupant" value="Equipe"><span>Equipe</span></label>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label for="roomName">Nome do camarim *</label>
+          <select id="roomName" name="roomName" required></select>
+        </div>
+        <fieldset class="room-fieldset" id="roomSharing" hidden>
+          <legend>Juntar com outros camarins</legend>
+          <p class="muted">Selecione os camarins que dividem o mesmo espaço.</p>
+          <div class="room-choices room-spaces"></div>
+        </fieldset>
+        <div class="room-times">
+          <div class="field">
+            <label for="showTime">Horário do show</label>
+            <input id="showTime" name="showTime" readonly placeholder="Selecione o artista">
+          </div>
+          <div class="field">
+            <label for="kitchenTime">Cozinha sobe</label>
+            <input id="kitchenTime" name="kitchenTime" inputmode="numeric" maxlength="5" placeholder="HH:MM">
+          </div>
+          <div class="field">
+            <label for="deliveryTime">Entrega do camarim</label>
+            <input id="deliveryTime" name="deliveryTime" inputmode="numeric" maxlength="5" placeholder="HH:MM">
+          </div>
+        </div>
+      </div>
+      <footer class="room-dialog-foot">
+        <button class="button secondary" type="button" data-close-room>Cancelar</button>
+        <button class="button primary" type="submit">Salvar camarim</button>
+      </footer>
+    </form>
+  </dialog>
   <div class="modal-backdrop" id="confirmModal" hidden><div class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"><h2 id="confirmTitle">Excluir evento?</h2><p>Essa ação remove o evento e todos os dados dele deste navegador.</p><div class="modal-actions"><button class="button secondary" type="button" data-modal-action="cancel">Cancelar</button><button class="button danger" type="button" data-modal-action="confirm">Excluir evento</button></div></div></div>
   <noscript>Ative o JavaScript para abrir a agenda de produção.</noscript>
 </body>
