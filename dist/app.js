@@ -61,6 +61,11 @@
       digits.length > 2 ? digits.slice(0, 2) + "/" + digits.slice(2) : digits;
   }
 
+  function formatTimeInput(value) {
+    const digits = String(value || "").replace(/\D/g, "").slice(0, 4);
+    return digits.length > 2 ? digits.slice(0, 2) + ":" + digits.slice(2) : digits;
+  }
+
   function todayInBrazil() {
     const parts = new Intl.DateTimeFormat("en", {
       timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
@@ -400,8 +405,8 @@
       inputField("Nome do evento", "name", record.name, 'required maxlength="100" placeholder="Nome da produção"', true) +
       inputField("Data", "date", isoDate(record.date) ? isoDate(record.date).split("-").reverse().join("/") : "", 'type="text" inputmode="numeric" maxlength="10" placeholder="DD/MM/AAAA" required') +
       selectField("Local", "place", locations, record.place) +
-      inputField("Início", "start", record.start, 'type="time" required') +
-      inputField("Fim", "end", record.end, 'type="time" required') +
+      inputField("Início", "start", record.start, 'type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" required') +
+      inputField("Fim", "end", record.end, 'type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" required') +
       '<p class="field-note field-wide">Um horário de fim anterior ao início indica encerramento no dia seguinte.</p>' +
       selectField("Produtor responsável", "producer", producers, record.producer) +
       inputField("Contato do produtor", "phone", record.phone, 'type="tel" maxlength="32" placeholder="(48) 99999-9999"') +
@@ -414,8 +419,8 @@
     return lineList(record, true) + '<div class="field-grid">' +
       groupField +
       inputField("Nome da atração", "artist", item[0], 'maxlength="100" placeholder="Artista ou apresentação"', true) +
-      inputField("Início da atração", "artistStart", item[1], 'type="time"') +
-      inputField("Fim da atração", "artistEnd", item[2], 'type="time"') +
+      inputField("Início da atração", "artistStart", item[1], 'type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM"') +
+      inputField("Fim da atração", "artistEnd", item[2], 'type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM"') +
       '<label class="check-option field-wide" for="artistHeadline"><input id="artistHeadline" type="checkbox" ' + (item[3] ? 'checked' : '') + '> <span>Marcar como headline</span></label>' +
       '</div><div class="actions"><button class="button secondary" type="button" data-action="add-artist">' +
       (wizard.artistIndex >= 0 ? "Salvar atração" : "Adicionar atração") + '</button>' +
@@ -558,6 +563,7 @@
     if (!validate) return true;
     const required = keys.find((key) => form.elements[key].required && !record[key]);
     if (required || !record.date) return formError("Informe a data completa no formato DD/MM/AAAA.", form.elements.date);
+    if (![record.start, record.end].every((time) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time))) return formError("Informe os horários no formato HH:MM.", form.elements.start);
     if (record.end === record.start) return formError("Informe um horário de fim diferente do início.", form.elements.end);
     if (record.phone && !phoneNumber(record.phone)) return formError("Informe um telefone válido com DDD.", form.elements.phone);
     return true;
@@ -577,6 +583,7 @@
     if (item[3] && group && !groupUrl(group)) return formError("Cole um link de convite válido do WhatsApp.", form.elements.group);
     wizard.record.group = group;
     if (item.slice(0, 3).some((value) => !value)) return formError("Preencha o nome e os dois horários da atração.", form.elements.artist);
+    if (![item[1], item[2]].every((time) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time))) return formError("Informe os horários da atração no formato HH:MM.", form.elements.artistStart);
     if (!artistFits(wizard.record, item[1], item[2])) {
       return formError("A atração precisa iniciar e terminar dentro do horário do evento.", form.elements.artistStart);
     }
@@ -683,6 +690,7 @@
 
   content.addEventListener("input", (event) => {
     if (event.target.id === "date") event.target.value = formatDateInput(event.target.value);
+    if (["start", "end", "artistStart", "artistEnd"].includes(event.target.id)) event.target.value = formatTimeInput(event.target.value);
     if (event.target.id === "event-search") {
       query = event.target.value;
       renderEventList();
