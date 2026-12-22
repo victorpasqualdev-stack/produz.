@@ -1089,13 +1089,20 @@
       pendingDeleteId = "";
     }
     if (action === "confirm" && pendingDeleteId) {
-      records = records.filter((item) => item.id !== pendingDeleteId);
-      localStorage.setItem(storageKey, JSON.stringify(records));
-      window.ProduzCloud?.remove(pendingDeleteId).catch(() => { storageWarning = "Evento excluído localmente, mas não removido do banco."; });
       confirmModal.hidden = true;
+      const id = pendingDeleteId;
       pendingDeleteId = "";
-      showToast("Evento excluído.");
-      location.hash = "#eventos";
+      const finishDelete = () => {
+        records = records.filter((item) => item.id !== id);
+        localStorage.setItem(storageKey, JSON.stringify(records));
+        showToast("Evento excluído.");
+        location.hash = "#eventos";
+      };
+      if (window.ProduzCloud?.isAuthenticated()) {
+        window.ProduzCloud.remove(id).then(finishDelete).catch((error) => {
+          showToast("Não foi possível excluir do banco: " + (error.message || "tente novamente"));
+        });
+      } else finishDelete();
     }
   });
 
