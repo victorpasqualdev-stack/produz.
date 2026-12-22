@@ -204,6 +204,46 @@ test("Somente o banco salva eventos e as alterações chegam ao outro dispositiv
     assert.ok(local === null || local === oldEvents, "The client must not cache event changes");
   }
   assert.deepEqual(rows, []);
+
+  // An existing event can have several non-headline riders, even after midnight.
+  // Load the fixture directly into the simulated API; generating text is read-only.
+  const event = {
+    id: "e-schedule", name: "Festival", date: "2030-12-24", place: "P12 Jurerê",
+    start: "20:00", end: "04:00",
+    line: [
+      ["Principal", "23:00", "01:00", true],
+      ["Encerramento", "01:00", "03:00", false],
+      ["Sem efeitos", "21:00", "22:00", false],
+      ["Abertura", "20:00", "21:00", false],
+      ["Convidado", "22:00", "23:00", false],
+    ],
+    effectsByArtist: {
+      0: { stadiumActive: true, stadiumExtra: 1 },
+      1: { stadiumExtra: 2 },
+      2: { co2Seconds: 60 },
+      3: { co2Machines: 3, co2Seconds: 40, co2UnitCents: 10000 },
+      4: { co2PistaMachines: 2, co2PistaUnitCents: 0 },
+    },
+    budget: { laserActive: true, laserMachines: 2, technicians: 1 },
+  };
+  rows = [{ id: crypto.randomUUID(), data: event }];
+  await mobile.goto(origin + "/#evento/e-schedule/efeitos");
+  await mobile.reload();
+  await mobile.locator('[data-action="effects-schedule"]').click();
+  const schedule = (await mobile.locator("#effectsScheduleText").inputValue()).replaceAll("\u00a0", " ");
+  assert.equal(schedule, [
+    "*24/12 – P12 Jurerê | PRINCIPAL*", "", "*EFEITOS ESPECIAIS*",
+    "*Abertura*", "• 03 SIMULADORAS CO2 (PALCO)", "• 40 SEGUNDOS (45kg)", "",
+    "*Convidado*", "• 02 SIMULADORAS CO2 (PISTA)", "• 60 SEGUNDOS (45kg)", "",
+    "*Principal*", "• 02 STADIUM SHOTS c/ 4 MOMENTOS", "", "• 01 MOMENTO EXTRA DE PAPEL PICADO", "",
+    "*Encerramento*", "• 02 MOMENTOS EXTRAS DE PAPEL PICADO", "",
+    "*LASER:* ATIVADO - R$ 2.500,00", "*VALORES HEYZE:* R$ 2.980,00", "*Nº DE TÉCNICOS:* 1 - R$ 350,00",
+  ].join("\n"));
+  event.line[0][3] = false;
+  await mobile.reload();
+  await mobile.locator('[data-action="effects-schedule"]').click();
+  const noHeadline = (await mobile.locator("#effectsScheduleText").inputValue()).replaceAll("\u00a0", " ");
+  assert.equal(noHeadline, schedule.replace("| PRINCIPAL*", "| FESTIVAL*"));
   assert.deepEqual(writes, ["POST", "POST", "PATCH", "PATCH", "DELETE"]);
   assert.deepEqual(errors, []);
 });

@@ -422,14 +422,15 @@
   function effectsScheduleTextFor(record) {
     const dateParts = isoDate(record.date).split("-");
     const date = dateParts.length === 3 ? dateParts[2] + "/" + dateParts[1] : record.date;
-    const headline = record.line.filter((item) => item[3]);
-    const rows = ["*" + date + " – " + record.place + " | " + headline.map((item) => item[0].toUpperCase()).join(" + ") + "*", "", "*EFEITOS ESPECIAIS*"];
+    const headlines = record.line.filter(item => item[3]).map(item => item[0]).join(" + ");
+    const title = (headlines || record.name).toUpperCase();
+    const rows = ["*" + date + " – " + record.place + " | " + title + "*", "", "*EFEITOS ESPECIAIS*"];
     let heyzeCents = 0;
-    for (const item of headline) {
-      const index = record.line.indexOf(item);
-      const value = budget.normalizeBudget(record.effectsByArtist?.[String(index)]);
+    // The schedule follows show times, but riders use the original line-up index.
+    for (const { item, index } of orderedLine(record)) {
+      const value = budget.normalizeBudget(record.effectsByArtist?.[index]);
+      if (!value.co2Machines && !value.co2PistaMachines && !value.stadiumActive && !value.stadiumExtra) continue;
       const total = budget.calculateBudget(value);
-      if (!total.subtotalCents && !total.pendingCo2) continue;
       rows.push("*" + item[0] + "*");
       if (value.co2Machines > 0) {
         rows.push("• " + String(value.co2Machines).padStart(2, "0") + " SIMULADORAS CO2 (PALCO)");
@@ -444,8 +445,10 @@
       if (value.stadiumActive) {
         rows.push("• 02 STADIUM SHOTS c/ 4 MOMENTOS");
         rows.push("");
-      } else if (value.stadiumExtra > 0) {
-        rows.push("• " + String(value.stadiumExtra).padStart(2, "0") + " MOMENTOS EXTRAS DE PAPEL PICADO");
+      }
+      if (value.stadiumExtra > 0) {
+        const label = value.stadiumExtra === 1 ? "MOMENTO EXTRA" : "MOMENTOS EXTRAS";
+        rows.push("• " + String(value.stadiumExtra).padStart(2, "0") + " " + label + " DE PAPEL PICADO");
         rows.push("");
       }
       heyzeCents += total.co2Cents + total.co2PistaCents + total.stadiumCents + total.extraConfettiCents;
