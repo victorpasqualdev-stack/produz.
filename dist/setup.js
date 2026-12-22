@@ -39,28 +39,22 @@
   function rider(record, amount) {
     const { rentals, house, totalCents, pending } = summarize(record.setup);
     const date = record.date.split("-").reverse().join("/");
-    const venue = [record.place, record.eventAreas.join(" + ")].filter(Boolean).join(" · ");
-    const rows = ["*RIDER DE SETUP | " + record.name + "*", date + " – " + venue];
-    if (record.start && record.end) {
-      rows.push(record.start + " às " + record.end + (record.end < record.start ? " (+1 dia)" : ""));
-    }
-    const itemLabel = (item) => String(item.quantity).padStart(2, "0") + " × " + item.name;
+    const venue = record.place === "P12 Jurerê" ? "P12" : record.place;
+    const artists = (record.line || []).filter(item => item[3]).map(item => item[0]).join(" + ");
+    const sections = ["*" + date + " - " + venue + " - " + (artists || record.name) + "*"];
+    const rows = house.map(item => item.quantity + " " + item.name + " - casa");
     if (rentals.length) {
-      rows.push("", "*A LOCAR — WORKDJ*");
       for (const line of rentals) {
         const price = line.subtotalCents == null ? "A definir" : amount(line.subtotalCents);
-        rows.push("• *" + itemLabel(line) + " — " + price + "*");
+        rows.push(line.quantity + " " + line.name + " - " + price);
       }
-      rows.push("*" + (pending ? "Subtotal" : "Total") + " WorkDJ — " + amount(totalCents) + "*");
-    } else {
-      rows.push("", "Sem locação da WorkDJ.");
+      rows.push("*" + (pending ? "Subtotal" : "Total") + " WorkDJ: " + amount(totalCents) + "*");
     }
-    if (house.length) {
-      rows.push("", "Equipamento da casa (sem locação)");
-      for (const item of house) rows.push("• " + itemLabel(item));
+    if (rows.length) sections.push(rows.join("\n"));
+    if (record.cotempoAreas.length) {
+      sections.push("*" + kitName + ":* " + record.cotempoAreas.join(" + ").toUpperCase());
     }
-    if (record.cotempoAreas.length) rows.push("", kitName, "• " + record.cotempoAreas.join(" + "));
-    return rows.join("\n");
+    return sections.join("\n\n").replace(/\u00a0/g, " ");
   }
 
   window.ProduzSetup = { names: Array.from(prices.keys()), kitName, rental, summarize, rider };

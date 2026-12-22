@@ -25,19 +25,29 @@ test("calculates WorkDJ line prices and excludes identical house models", () => 
   assert.equal(setup.summarize([house]).totalCents, 0);
 });
 
-test("rider highlights WorkDJ, keeps house and kit separate, and marks overnight events", () => {
-  const items = [house, rental("CDJ 3000", 2), rental("RMX-IGNITE", 1)];
-  const text = setup.rider({ ...event, setup: items }, amount);
-  assert.match(text, /27\/12\/2026 – P12 Jurerê · Palco\n21:00 às 02:00 \(\+1 dia\)/);
-  assert.ok(text.includes("*A LOCAR — WORKDJ*\n• *02 × CDJ 3000 — R$ 1.200,00*"));
-  assert.ok(text.includes("*Total WorkDJ — R$ 1.600,00*"));
-  assert.ok(text.includes("Equipamento da casa (sem locação)\n• 03 × CDJ 3000"));
-  assert.ok(text.endsWith("KIT PADRÃO COTEMPO\n• Piscina + Palco"));
+test("rider matches the supplier's WhatsApp format and preserves headline spelling", () => {
+  const items = [rental("DJM-V10", 1), { ...house, quantity: 4 }, rental("RMX-1000", 1)];
+  const line = [["Abertura", "15:00", "17:00", false], ["DubDogz", "17:00", "19:00", true], ["ETTA", "19:00", "21:00", true]];
+  assert.equal(setup.rider({ ...event, line, setup: items }, amount), [
+    "*27/12/2026 - P12 - DubDogz + ETTA*",
+    "",
+    "4 CDJ 3000 - casa",
+    "1 DJM-V10 - R$ 600,00",
+    "1 RMX-1000 - R$ 300,00",
+    "*Total WorkDJ: R$ 900,00*",
+    "",
+    "*KIT PADRÃO COTEMPO:* PISCINA + PALCO",
+  ].join("\n"));
+});
+
+test("kit alone uses the event name when there are no headlines", () => {
+  const text = setup.rider({ ...event, place: "Milk Club", setup: [], cotempoAreas: ["Palco"] }, amount);
+  assert.equal(text, "*27/12/2026 - Milk Club - Festa*\n\n*KIT PADRÃO COTEMPO:* PALCO");
 });
 
 test("a house-only rider has no rental amounts and missing prices are not treated as free rentals", () => {
   const text = setup.rider({ ...event, setup: [house], cotempoAreas: [] }, amount);
-  assert.doesNotMatch(text, /A LOCAR|R\$|COTEMPO/);
+  assert.equal(text, "*27/12/2026 - P12 - Festa*\n\n3 CDJ 3000 - casa");
   const unknown = setup.summarize([rental("Outro", 1)]);
   assert.equal(unknown.pending, true);
   assert.equal(unknown.rentals[0].subtotalCents, null);

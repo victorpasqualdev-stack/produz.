@@ -163,9 +163,19 @@ test("Somente o banco salva eventos e as alterações chegam ao outro dispositiv
   await mobile.locator("#closeEffectsSchedule").click();
   await mobile.locator('[data-action="setup-rider"]').click();
   const rider = await mobile.locator("#effectsScheduleText").inputValue();
-  assert.match(rider, /\*A LOCAR — WORKDJ\*/);
-  assert.match(rider, /\*02 × CDJ 3000/);
-  assert.match(rider, amount);
+  assert.equal(rider, [
+    "*24/12/2030 - P12 - Artista de teste*",
+    "",
+    "3 CDJ 3000 - casa",
+    "2 CDJ 3000 - R$ 1.200,00",
+    "1 RMX-IGNITE - R$ 400,00",
+    "*Total WorkDJ: R$ 1.600,00*",
+  ].join("\n"));
+  await mobile.evaluate(() => {
+    navigator.clipboard.writeText = async text => { window.copiedText = text; };
+  });
+  await mobile.locator("#copyEffectsSchedule").click();
+  assert.equal(await mobile.evaluate(() => window.copiedText), rider);
   await mobile.locator("#closeEffectsSchedule").click();
 
   // A remote change while the user edits must not discard form inputs.
