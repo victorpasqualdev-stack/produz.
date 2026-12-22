@@ -467,11 +467,13 @@
     total.laserCents += global.laserCents || 0;
     const row = (label, value) => '<div class="budget-summary-row"><strong>' + label + '</strong><span class="budget-line-price">' +
       new Intl.NumberFormat("pt-BR", {style: "currency", currency: "BRL"}).format(value / 100) + '</span></div>';
+    const finalTotal = total.co2Cents + total.co2PistaCents + total.stadiumCents + total.extraConfettiCents + total.technicianCents + total.laserCents;
     return '<div class="effect-consolidated"><h3>Total consolidado</h3>' +
       row("Máquinas de CO₂ (palco + pista)", total.co2Cents + total.co2PistaCents) +
       row("Stadium Shot", total.stadiumCents) +
       row("Momentos extras", total.extraConfettiCents) + row("Técnicos", total.technicianCents) +
-      row("Laser", total.laserCents) + '</div>';
+      row("Laser", total.laserCents) + '<div class="consolidated-final"><span>Valor total final</span><strong>' +
+      new Intl.NumberFormat("pt-BR", {style: "currency", currency: "BRL"}).format(finalTotal / 100) + '</strong></div></div>';
   }
 
   function effectsEditor(record) {

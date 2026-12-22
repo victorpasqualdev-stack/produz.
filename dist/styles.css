@@ -368,6 +368,8 @@ select {
 .effect-artist-summary h3 { padding: 10px 12px; border-radius: 10px; color: #171a13; background: #f4f6ed; }
 .effect-consolidated { display: grid; gap: 8px; margin-top: 18px; padding: 16px; border: 1px solid #667a35; border-radius: 14px; background: #202817; }
 .effect-consolidated h3 { color: var(--accent); }
+.consolidated-final { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; padding-top: 14px; border-top: 1px solid #718843; color: var(--accent); font-size: 1.1rem; font-weight: 800; }
+.consolidated-final strong { font-size: 1.35rem; }
 .artist-budget { margin-top: 16px; }
 .artist-budget + .global-effects { margin-top: 18px; }
 .global-effects > .muted { margin: 4px 0 12px; }
