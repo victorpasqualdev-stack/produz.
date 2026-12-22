@@ -46,6 +46,7 @@
   let activeSection = sections[0];
   let storageWarning = "";
   let pendingDeleteId = "";
+  let cloudSyncing = false;
   const rooms = window.ProduzRooms({
     content, escapeHTML, orderedLine, timelinePosition, timeInMinutes, formatTimeInput, saveRooms,
     getRecord: (id) => wizard?.record || records.find((record) => record.id === id),
@@ -55,6 +56,20 @@
     },
   });
   let records = loadRecords();
+  if (window.ProduzCloud) {
+    window.ProduzCloud.pull().then((remote) => {
+      if (!remote.length) {
+        return Promise.all(records.map((record) => window.ProduzCloud.save(record)));
+      }
+      records = remote.map(normalizeRecord);
+      cloudSyncing = false;
+      renderRoute(false);
+      showToast("Eventos sincronizados com o Supabase.");
+    }).catch(() => {
+      cloudSyncing = false;
+      storageWarning = "Não foi possível sincronizar com o banco. Os dados locais continuam disponíveis.";
+    });
+  }
 
   function newId() {
     return window.crypto?.randomUUID?.() || Date.now() + "-" + Math.random().toString(36).slice(2);
@@ -902,6 +917,7 @@
       return false;
     }
     records = next;
+    window.ProduzCloud?.save(saved).catch(() => { storageWarning = "Evento salvo localmente, mas não sincronizado com o banco."; });
     renderDetails(updated);
     showToast("Camarins atualizados.");
     return true;
@@ -981,6 +997,7 @@
     if (action === "confirm" && pendingDeleteId) {
       records = records.filter((item) => item.id !== pendingDeleteId);
       localStorage.setItem(storageKey, JSON.stringify(records));
+      window.ProduzCloud?.remove(pendingDeleteId).catch(() => { storageWarning = "Evento excluído localmente, mas não removido do banco."; });
       confirmModal.hidden = true;
       pendingDeleteId = "";
       showToast("Evento excluído.");
