@@ -481,6 +481,8 @@ select {
 .room-card-head h3 { flex: 1 1 135px; }
 .room-card-head .badge { flex: 0 0 auto; }
 .room-occupant { margin-top: 6px; color: var(--accent); font-weight: 650; }
+.room-observation { margin-top: 9px; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+.room-observation strong { color: var(--text); }
 .room-hours { display: grid; gap: 6px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
 .room-hours > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .room-hours dt { color: var(--muted); font-size: .875rem; }

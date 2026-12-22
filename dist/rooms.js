@@ -27,6 +27,7 @@
       joined: joinedSpaces(room.name, room.joined),
       occupant: room.occupant === "Equipe" ? "Equipe" : "Artista",
       scheduleOccupant: String(room.scheduleOccupant || "").trim(),
+      observation: String(room.observation || "").trim(),
       artistId: String(room.artistId || ""),
       kitchenTime: String(room.kitchenTime || ""),
       deliveryTime: deliveryTime(headline(line, String(room.artistId || ""))?.[1]),
@@ -82,6 +83,7 @@
         const names = [room.name, ...room.joined];
         const occupant = room.scheduleOccupant || defaultOccupant(artist, room.occupant);
         rows.push(names.join(" + ") + " - " + occupant);
+        if (room.observation) rows.push("Observações: " + room.observation);
 
         // Each call belongs to the day of its show or the preceding night, even before doors open.
         const show = timelinePosition(record, artist[1]);
@@ -141,6 +143,7 @@
         (artist ? '<p class="room-occupant">' + escapeHTML(room.scheduleOccupant || artist[0]) + '</p>' +
           (room.scheduleOccupant ? '<small class="muted">' + escapeHTML(artist[0]) + '</small>' : '') :
           '<p class="room-warning">A atração saiu dos headlines. Edite o camarim para escolher outro artista ou remova a reserva.</p>') +
+        (room.observation ? '<p class="room-observation"><strong>Observações:</strong> ' + escapeHTML(room.observation) + '</p>' : '') +
         '<dl class="room-hours">' + hour("Horário do show", artist?.[1]) + hour("Cozinha sobe", room.kitchenTime) +
         hour("Entrega do camarim" + (previousDay ? '<small class="muted">Dia anterior ao show</small>' : ''), delivery) + '</dl>' +
         (editable ? '<div class="room-card-actions">' +
@@ -225,6 +228,7 @@
       const artist = headline(record.line, selected);
       updateTimes(artist);
       fields.scheduleOccupant.value = room?.scheduleOccupant || "";
+      fields.roomObservation.value = room?.observation || "";
       updateOccupantHint(artist);
       fields.kitchenTime.value = room?.kitchenTime || "";
       error.hidden = true;
@@ -273,6 +277,7 @@
       rooms[index] = {
         name: fields.roomName.value, joined: checkedSpaces(), artistId, occupant: fields.occupant.value,
         scheduleOccupant: fields.scheduleOccupant.value.trim(),
+        observation: fields.roomObservation.value.trim(),
         kitchenTime: fields.kitchenTime.value, deliveryTime: deliveryTime(artist[1]),
       };
       if (!saveRooms(record, rooms)) return invalid("Não foi possível salvar o camarim. Verifique o espaço no navegador.");
