@@ -381,7 +381,7 @@
       '<h1 tabindex="-1">' + escapeHTML(record.name) + '</h1><p class="lede">' +
       escapeHTML(record.place) + ' · ' + escapeHTML(displayDate(record.date)) + '</p></div>',
       '<div class="heading-actions">' + statusBadge(record) + '<a class="button secondary" href="' +
-      eventHref(record, true) + '">Editar evento</a></div></div></header>',
+      eventHref(record, true) + '">Editar evento</a><button class="button quiet danger" type="button" data-action="delete-event" data-id="' + escapeHTML(record.id) + '">Excluir evento</button></div></div></header>',
       '<div class="detail-grid"><div class="main-column">' +
         panel("Line-up", lineList(record)) +
         panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget, {hideTotal: true}) + '</div>' + otherEffects(record) + consolidatedEffects(record)) +
@@ -672,7 +672,17 @@
 
   content.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action]");
-    if (!button || !wizard) return;
+    if (!button) return;
+    if (button.dataset.action === "delete-event") {
+      const id = button.dataset.id;
+      if (!window.confirm("Excluir este evento e todos os dados dele?")) return;
+      records = records.filter((item) => item.id !== id);
+      localStorage.setItem(storageKey, JSON.stringify(records));
+      showToast("Evento excluído.");
+      location.hash = "#eventos";
+      return;
+    }
+    if (!wizard) return;
     const { action } = button.dataset;
     const index = Number(button.dataset.index);
     const form = document.getElementById("event-editor");

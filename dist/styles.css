@@ -181,6 +181,7 @@ button, input, select, textarea, a { -webkit-tap-highlight-color: transparent; }
 .button.secondary { border-color: #434839; }
 .button.secondary:hover, .button.quiet:hover, .icon-button:hover { background: #2c3027; border-color: #555d45; }
 .button.quiet { background: transparent; border-color: var(--line); }
+.button.danger { color: var(--danger); border-color: #704235; }
 .icon-button { width: 44px; min-width: 44px; justify-content: center; padding: 0; }
 .text-button, .breadcrumb {
   display: inline-flex;
