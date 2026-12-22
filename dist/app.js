@@ -40,7 +40,8 @@
   ];
   const equipmentOptions = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE", "DJM-900nxs2"];
   const houseEquipment = ["CDJ 3000", "DJM-A9", "DJM-900nxs2"];
-  const workDjEquipment = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE"];
+  const workDjEquipment = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "CDJ 3000x", "RMX-IGNITE", "Tocadiscos"];
+  const workDjPrices = { "CDJ 3000": 600, "DJM-A9": 600, "DJM-V10": 600, "RMX-1000": 300, "CDJ 3000x": 800, "RMX-IGNITE": 400, "Tocadiscos": 300 };
   const cotempoName = "KIT PADRÃO COTEMPO";
   const monthNames = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
   const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -510,7 +511,7 @@
       dashboardMetric("Em produção", actual.filter((record) => record.status === statuses[1]).length, "◉"),
       '</div>',
       missingRecord ? '<p class="notice">Este evento não está salvo neste navegador.</p>' : '',
-      storageWarning ? '<p class="notice">' + escapeHTML(storageWarning) + '</p>' : '',
+      '',
       '<section aria-labelledby="agenda-heading"><div class="section-bar"><div class="section-copy">',
       '<h2 id="agenda-heading">Minha agenda</h2><p id="event-count" class="muted" aria-live="polite"></p></div>',
       '<div class="filters"><input class="search-field" type="search" id="event-search" aria-label="Buscar eventos" placeholder="Buscar evento…" value="' + escapeHTML(query) + '">',
@@ -735,7 +736,8 @@
   function equipmentFields(record) {
     const module = (title, source, names, offset) => '<section class="setup-module"><div class="panel-heading"><h3>' + title + '</h3><span class="muted">' + (source === "WorkDJ" ? "Locação" : "Disponível") + '</span></div><div class="equipment-grid">' + names.map((name, index) => {
       const current = record.setup.find((item) => item.name === name && item.source === source);
-      return '<div class="field"><label for="equipment-' + (offset + index) + '">' + escapeHTML(name) +
+      const price = source === "WorkDJ" && workDjPrices[name] ? ' <span class="muted">(' + currency.format(workDjPrices[name]) + ')</span>' : '';
+      return '<div class="field"><label for="equipment-' + (offset + index) + '">' + escapeHTML(name) + price +
         '</label><input id="equipment-' + (offset + index) + '" data-equipment="' + escapeHTML(name) + '" data-source="' + source +
         '" type="number" inputmode="numeric" min="0" max="999" step="1" value="' + (current?.quantity || '') + '"></div>';
     }).join("") + '</div></section>';
