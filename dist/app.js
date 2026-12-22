@@ -7,6 +7,7 @@
   const content = document.getElementById("content");
   const toast = document.getElementById("toast");
   const locations = ["P12 Jurerê", "Milk Club"];
+  const eventAreas = ["Piscina", "Palco"];
   const producers = ["Camila Spuldaro", "Victor Pasqual", "Camila Spuldaro & Victor Pasqual"];
   const statuses = ["Em planejamento", "Em produção", "Finalizado"];
   const steps = ["Evento", "Line-up", "Efeitos e técnicos", "Setup", "Revisão"];
@@ -101,6 +102,7 @@
       start: String(record.start || ""),
       end: String(record.end || ""),
       place: locations.includes(record.place) ? record.place : locations[0],
+      eventAreas: Array.isArray(record.eventAreas) ? record.eventAreas.filter((area) => eventAreas.includes(area)) : [],
       producer: String(record.producer || ""),
       phone: String(record.phone || ""),
       group: String(record.group || ""),
@@ -356,6 +358,7 @@
       ["Data", escapeHTML(displayDate(record.date))],
       ["Horário", timeRange(record.start, record.end)],
       ["Local", escapeHTML(record.place)],
+      ["Área", escapeHTML(record.eventAreas.length ? record.eventAreas.join(" + ") : "Não informada")],
       ["Responsável", escapeHTML(record.producer)],
       ["Contato", escapeHTML(record.phone || "Não informado")],
     ]);
@@ -405,6 +408,7 @@
       inputField("Nome do evento", "name", record.name, 'required maxlength="100" placeholder="Nome da produção"', true) +
       inputField("Data", "date", isoDate(record.date) ? isoDate(record.date).split("-").reverse().join("/") : "", 'type="text" inputmode="numeric" maxlength="10" placeholder="DD/MM/AAAA" required') +
       selectField("Local", "place", locations, record.place) +
+      '<div class="field field-wide"><label>Área do evento</label><div class="check-options">' + eventAreas.map((area) => '<label class="check-option"><input type="checkbox" name="eventAreas" value="' + area + '" ' + (record.eventAreas.includes(area) ? 'checked' : '') + '> <span>' + area + '</span></label>').join('') + '</div></div>' +
       inputField("Início", "start", record.start, 'type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" required') +
       inputField("Fim", "end", record.end, 'type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" required') +
       '<p class="field-note field-wide">Um horário de fim anterior ao início indica encerramento no dia seguinte.</p>' +
@@ -560,9 +564,11 @@
     const keys = ["name", "date", "place", "start", "end", "producer", "phone", "status"];
     for (const key of keys) record[key] = form.elements[key].value.trim();
     record.date = dateFromInput(record.date);
+    record.eventAreas = Array.from(form.querySelectorAll('input[name="eventAreas"]:checked')).map((field) => field.value);
     if (!validate) return true;
     const required = keys.find((key) => form.elements[key].required && !record[key]);
     if (required || !record.date) return formError("Informe a data completa no formato DD/MM/AAAA.", form.elements.date);
+    if (!record.eventAreas.length) return formError("Selecione Piscina, Palco ou os dois.", form.querySelector('input[name="eventAreas"]'));
     if (![record.start, record.end].every((time) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time))) return formError("Informe os horários no formato HH:MM.", form.elements.start);
     if (record.end === record.start) return formError("Informe um horário de fim diferente do início.", form.elements.end);
     if (record.phone && !phoneNumber(record.phone)) return formError("Informe um telefone válido com DDD.", form.elements.phone);
