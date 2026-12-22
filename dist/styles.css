@@ -115,6 +115,7 @@ button, input, select, textarea, a { -webkit-tap-highlight-color: transparent; }
   border-top: 1px solid var(--line);
   background: #131510;
 }
+.mobile-header .section-toggle { margin: 0; flex: 0 0 auto; }
 .nav-link {
   display: inline-flex;
   min-height: 46px;
@@ -135,6 +136,8 @@ button, input, select, textarea, a { -webkit-tap-highlight-color: transparent; }
 .nav-link:is(.active, [aria-current="page"]) { background: #242a16; color: var(--accent); border-color: #394421; }
 .mobile-nav .nav-link { flex: 1 1 0; max-width: 188px; justify-content: center; padding-inline: 8px; }
 .sidebar-nav { display: grid; gap: 6px; }
+.section-toggle { display: inline-flex; width: fit-content; min-height: 42px; align-items: center; gap: 7px; margin: 12px 0 0 5px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--input); color: var(--muted); font-size: .875rem; font-weight: 650; }
+.section-toggle:hover, .section-toggle[aria-expanded="true"] { color: var(--accent); border-color: #52672d; background: #242d17; }
 .event-sections { display: grid; min-width: 0; gap: 4px; }
 .section-event { min-width: 0; margin-bottom: 10px; padding-inline: 10px; }
 .section-event small {

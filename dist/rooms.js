@@ -80,10 +80,9 @@
       for (const { room } of orderedRooms(record, line)) {
         const artist = headline(record.line, room.artistId);
         if (!artist) continue;
-        const names = [room.name, ...room.joined];
         const occupant = room.scheduleOccupant || defaultOccupant(artist, room.occupant);
-        rows.push(names.join(" + ") + " - " + occupant);
-        if (room.observation) rows.push("Observações: " + room.observation);
+        const scheduleNames = [room.occupant === "Equipe" ? "Equipe " + occupant.replace(/^Equipe\s+/, "") : "Camarim " + occupant];
+        rows.push(scheduleNames.join(", "));
 
         // Each call belongs to the day of its show or the preceding night, even before doors open.
         const show = timelinePosition(record, artist[1]);
@@ -93,7 +92,7 @@
           const minute = show - beforeShow;
           if (!times.has(minute)) times.set(minute, { kitchen: new Set(), delivery: new Set() });
           const group = times.get(minute)[type];
-          for (const name of names) group.add(name);
+          for (const name of scheduleNames) group.add(name);
         };
         addTime(room.kitchenTime, "kitchen");
         addTime(deliveryTime(artist[1]), "delivery");
@@ -104,6 +103,11 @@
         if (group.kitchen.size) rows.push("*" + hour + " Cozinha sobe - " + [...group.kitchen].join(", ") + "*");
         if (group.delivery.size) rows.push(hour + " Entrega camarins: " + [...group.delivery].join(", "));
       }
+      const observations = orderedRooms(record, line).map(({ room }) => {
+        const artist = headline(record.line, room.artistId);
+        return artist && room.observation ? artist[0] + " - " + room.observation : "";
+      }).filter(Boolean);
+      if (observations.length) rows.push("", "Observações:", ...observations);
       return rows.join("\n");
     }
 
