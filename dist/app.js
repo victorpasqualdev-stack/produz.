@@ -424,7 +424,7 @@
     const date = dateParts.length === 3 ? dateParts[2] + "/" + dateParts[1] : record.date;
     const headline = record.line.filter((item) => item[3]);
     const rows = ["*" + date + " – " + record.place + " | " + headline.map((item) => item[0].toUpperCase()).join(" + ") + "*", "", "*EFEITOS ESPECIAIS*"];
-    let hayze = 0;
+    let heyzeCents = 0;
     for (const item of headline) {
       const index = record.line.indexOf(item);
       const value = budget.normalizeBudget(record.effectsByArtist?.[String(index)]);
@@ -448,12 +448,12 @@
         rows.push("• " + String(value.stadiumExtra).padStart(2, "0") + " MOMENTOS EXTRAS DE PAPEL PICADO");
         rows.push("");
       }
-      hayze += total.co2Cents + total.co2PistaCents + total.stadiumCents + total.extraConfettiCents;
+      heyzeCents += total.co2Cents + total.co2PistaCents + total.stadiumCents + total.extraConfettiCents;
     }
     const globalValue = budget.normalizeBudget(record.budget);
     const global = budget.calculateBudget(globalValue);
     rows.push("*LASER:* " + (globalValue.laserActive ? "ATIVADO - " + effectsScheduleMoney(global.laserCents) : "DESATIVADO"));
-    rows.push("*VALORES HAYZE:* " + effectsScheduleMoney(hayze));
+    rows.push("*VALORES HEYZE:* " + effectsScheduleMoney(heyzeCents));
     rows.push("*Nº DE TÉCNICOS:* " + globalValue.technicians + " - " + effectsScheduleMoney(global.technicianCents));
     return rows.join("\n");
   }
