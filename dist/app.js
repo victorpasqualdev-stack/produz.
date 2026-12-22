@@ -985,7 +985,7 @@
       return false;
     }
     records = next;
-    window.ProduzCloud?.save(saved).catch(() => { storageWarning = "Evento salvo localmente, mas não sincronizado com o banco."; });
+    window.ProduzCloud?.save(updated).catch(() => { storageWarning = "Evento salvo localmente, mas não sincronizado com o banco."; });
     renderDetails(updated);
     showToast("Camarins atualizados.");
     return true;
@@ -1005,6 +1005,14 @@
     }
     records = next;
     storageWarning = "";
+    // Mantém os eventos sincronizados entre celular e computador.
+    // A cópia local continua sendo salva primeiro para não perder trabalho
+    // quando estiver temporariamente sem internet.
+    window.ProduzCloud?.save(saved).catch((error) => {
+      console.error("Falha ao sincronizar evento com o Supabase", error);
+      storageWarning = "Evento salvo neste dispositivo, mas não sincronizado com o banco.";
+      renderRoute(false);
+    });
     showToast(edit ? "Alterações salvas." : "Evento criado.");
     location.hash = wizard.section ? sectionHref(saved, wizard.section) : eventHref(saved);
   }
