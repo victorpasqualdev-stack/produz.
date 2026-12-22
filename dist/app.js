@@ -28,7 +28,7 @@
     { slug: "line-up", label: "Line-up", step: 1, icon: "M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11" },
     { slug: "camarins", label: "Camarins", step: roomStep, icon: "M3 21h18M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17m-5-9h1" },
     { slug: "efeitos", label: "Efeitos e técnicos", step: effectsStep, icon: "m10 4 2.3 6.7L19 13l-6.7 2.3L10 22l-2.3-6.7L1 13l6.7-2.3L10 4ZM19 2v6m-3-3h6" },
-    { slug: "setup", label: "Setup técnico", step: setupStep, icon: "M5 3v4m0 4v10M3 7h4v4H3zM12 3v11m0 4v3m-2-7h4v4h-4zM19 3v6m0 4v8m-2-12h4v4h-4z" },
+    { slug: "setup", label: "Setup", step: setupStep, icon: "M5 3v4m0 4v10M3 7h4v4H3zM12 3v11m0 4v3m-2-7h4v4h-4zM19 3v6m0 4v8m-2-12h4v4h-4z" },
     { slug: "comunicacao", label: "Comunicação", icon: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2ZM8 9h8m-8 4h5" },
   ];
   const equipmentOptions = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE", "DJM-900nxs2"];
@@ -553,7 +553,7 @@
       case "efeitos": return panel("Efeitos por atração", '<div class="panel-actions">' + effectsScheduleButton() + '</div>' + effectsSummary(record) +
         '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' +
         budget.renderBudgetSummary(record.budget, { hideTotal: true }) + '</div>' + otherEffects(record) + consolidatedEffects(record));
-      case "setup": return panel("Setup técnico", equipmentList(record));
+      case "setup": return panel("Setup", equipmentList(record));
       case "comunicacao": return panel("Comunicação", '<div class="contact-actions">' + contacts(record) + '</div>');
     }
   }
@@ -655,7 +655,7 @@
     ])) + panel("Line-up", lineList(record)) +
       panel("Camarins", rooms.render(record)) +
       panel("Efeitos por atração", '<div class="panel-actions">' + effectsScheduleButton() + '</div>' + effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget, {hideTotal: true}) + '</div>' + consolidatedEffects(record)) +
-      panel("Setup técnico", equipmentList(record));
+      panel("Setup", equipmentList(record));
   }
 
   function effectsSummary(record) {
@@ -731,7 +731,7 @@
     }
     const total = eventBudget(record);
     const back = section ? sectionHref(record, section) : (record.id ? eventHref(record) : "#eventos");
-    const stepTitle = ["Informações do evento", "Line-up e horários", "Camarins", "Efeitos e técnicos", "Equipamentos do setup", "Revisão do evento"][step];
+    const stepTitle = ["Informações do evento", "Line-up e horários", "Camarins", "Efeitos e técnicos", "Setup", "Revisão do evento"][step];
     const stepBody = [
       () => eventFields(record),
       () => artistFields(record),
