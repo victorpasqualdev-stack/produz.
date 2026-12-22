@@ -114,19 +114,33 @@
     showLogin();
   }
 
-  if (window.ProduzCloud?.isAuthenticated()) {
-    window.ProduzCloud.pull().then((remote) => {
+  async function syncFromCloud(showMessage = false) {
+    if (!window.ProduzCloud?.isAuthenticated() || cloudSyncing) return;
+    cloudSyncing = true;
+    try {
+      const remote = await window.ProduzCloud.pull();
       if (!remote.length) {
-        return Promise.all(records.map((record) => window.ProduzCloud.save(record)));
+        await Promise.all(records.map((record) => window.ProduzCloud.save(record)));
+      } else {
+        records = remote.map(normalizeRecord);
+        localStorage.setItem(storageKey, JSON.stringify(records));
+        renderRoute(false);
+        if (showMessage) showToast("Eventos sincronizados com o Supabase.");
       }
-      records = remote.map(normalizeRecord);
-      cloudSyncing = false;
-      renderRoute(false);
-      showToast("Eventos sincronizados com o Supabase.");
-    }).catch(() => {
-      cloudSyncing = false;
+    } catch (error) {
+      console.error("Falha ao atualizar eventos do Supabase", error);
       storageWarning = "Não foi possível sincronizar com o banco. Os dados locais continuam disponíveis.";
+    } finally {
+      cloudSyncing = false;
+    }
+  }
+  if (window.ProduzCloud?.isAuthenticated()) {
+    syncFromCloud(true);
+    window.addEventListener("focus", () => syncFromCloud());
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") syncFromCloud();
     });
+    window.setInterval(() => syncFromCloud(), 30000);
   }
 
   function newId() {
