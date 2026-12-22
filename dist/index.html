@@ -13,6 +13,31 @@
   <script src="app.js" defer></script>
 </head>
 <body>
+  <section id="authScreen" class="auth-screen" hidden>
+    <div class="auth-card">
+      <div class="brand" aria-label="Produz">
+        <span class="brand-icon">P<span>.</span></span>
+        <span class="brand-text"><strong>produz<span>.</span></strong><small>Central de produção</small></span>
+      </div>
+      <div class="auth-copy">
+        <span class="eyebrow">Acesso restrito</span>
+        <h1>Entrar no Produz</h1>
+        <p class="lede">Use seu e-mail e senha para acessar a agenda de produção.</p>
+      </div>
+      <form id="loginForm" class="auth-form" novalidate>
+        <div class="field">
+          <label for="loginEmail">E-mail</label>
+          <input id="loginEmail" name="email" type="email" autocomplete="email" required placeholder="seu@email.com">
+        </div>
+        <div class="field">
+          <label for="loginPassword">Senha</label>
+          <input id="loginPassword" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <p id="loginError" class="form-error" role="alert" hidden></p>
+        <button class="button primary" type="submit">Entrar</button>
+      </form>
+    </div>
+  </section>
   <div class="app-shell">
     <aside class="sidebar" aria-label="Menu principal">
       <a class="brand" href="#eventos" aria-label="Produz, agenda de eventos">
@@ -27,6 +52,7 @@
       <div class="sidebar-footer">
         <small>Desenvolvido por</small>
         <strong>Victor Pasqual</strong>
+        <button class="button quiet auth-logout" type="button" data-auth-action="logout">Sair da conta</button>
       </div>
     </aside>
     <div class="workspace">

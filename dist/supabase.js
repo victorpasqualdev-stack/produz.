@@ -4,6 +4,7 @@
   const url = "https://hglpywjyfxdimynriajy.supabase.co";
   const key = "sb_publishable_Nih8t1y7ZHsI2FR6aFqN9Q_HKSSqt_r";
   const endpoint = url + "/rest/v1/events";
+  const authEndpoint = url + "/auth/v1";
   const headers = {
     apikey: key,
     Authorization: "Bearer " + key,
@@ -26,12 +27,40 @@
   }
 
   async function request(path, options = {}) {
-    const response = await fetch(endpoint + path, { ...options, headers: { ...headers, ...(options.headers || {}) } });
+    const session = JSON.parse(localStorage.getItem("produz-supabase-session") || "null");
+    const response = await fetch(endpoint + path, {
+      ...options,
+      headers: { ...headers, ...(session?.access_token ? { Authorization: "Bearer " + session.access_token } : {}), ...(options.headers || {}) },
+    });
     if (!response.ok) throw new Error("Supabase " + response.status);
     return response.status === 204 ? null : response.json();
   }
 
   window.ProduzCloud = {
+    isAuthenticated() {
+      return Boolean(localStorage.getItem("produz-supabase-session"));
+    },
+    async signIn(email, password) {
+      const response = await fetch(authEndpoint + "/token?grant_type=password", {
+        method: "POST",
+        headers: { apikey: key, "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error_description || data.msg || "Não foi possível entrar.");
+      localStorage.setItem("produz-supabase-session", JSON.stringify(data));
+      return data;
+    },
+    async signOut() {
+      const session = JSON.parse(localStorage.getItem("produz-supabase-session") || "null");
+      if (session?.access_token) {
+        await fetch(authEndpoint + "/logout", {
+          method: "POST",
+          headers: { ...headers, Authorization: "Bearer " + session.access_token },
+        }).catch(() => {});
+      }
+      localStorage.removeItem("produz-supabase-session");
+    },
     async pull() {
       const rows = await request("?select=data&order=created_at.asc");
       return rows.map((row) => row.data).filter((record) => record && record.id);

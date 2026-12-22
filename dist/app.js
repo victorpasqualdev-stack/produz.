@@ -5,6 +5,11 @@
   const budget = window.ProduzBudget;
   const content = document.getElementById("content");
   const toast = document.getElementById("toast");
+  const authScreen = document.getElementById("authScreen");
+  const loginForm = document.getElementById("loginForm");
+  const loginError = document.getElementById("loginError");
+  const appShell = document.querySelector(".app-shell");
+  const mobileNav = document.querySelector(".mobile-nav");
   const confirmModal = document.getElementById("confirmModal");
   const eventSections = document.getElementById("eventSections");
   const mobileSections = document.getElementById("mobileSections");
@@ -56,7 +61,58 @@
     },
   });
   let records = loadRecords();
-  if (window.ProduzCloud) {
+  function showLogin() {
+    authScreen.hidden = false;
+    appShell.hidden = true;
+    mobileNav.hidden = true;
+  }
+
+  function showApp() {
+    authScreen.hidden = true;
+    appShell.hidden = false;
+    mobileNav.hidden = false;
+  }
+
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    loginError.hidden = true;
+    const email = loginForm.elements.email.value.trim();
+    const password = loginForm.elements.password.value;
+    if (!email || !password) {
+      loginError.textContent = "Informe seu e-mail e sua senha.";
+      loginError.hidden = false;
+      return;
+    }
+    const button = loginForm.querySelector("button[type=submit]");
+    button.disabled = true;
+    button.textContent = "Entrando...";
+    try {
+      await window.ProduzCloud.signIn(email, password);
+      showApp();
+      renderRoute(false);
+    } catch (error) {
+      loginError.textContent = error.message || "Não foi possível entrar.";
+      loginError.hidden = false;
+    } finally {
+      button.disabled = false;
+      button.textContent = "Entrar";
+    }
+  });
+
+  document.addEventListener("click", async (event) => {
+    if (!event.target.closest("[data-auth-action=logout]")) return;
+    await window.ProduzCloud.signOut();
+    location.hash = "#eventos";
+    showLogin();
+  });
+
+  if (window.ProduzCloud?.isAuthenticated()) {
+    showApp();
+  } else {
+    showLogin();
+  }
+
+  if (window.ProduzCloud?.isAuthenticated()) {
     window.ProduzCloud.pull().then((remote) => {
       if (!remote.length) {
         return Promise.all(records.map((record) => window.ProduzCloud.save(record)));
@@ -1066,6 +1122,8 @@
     if (laserTotal) laserTotal.textContent = ((next.laserActive ? next.laserMachines : 0) * 1200).toLocaleString("pt-BR", {style: "currency", currency: "BRL"});
   }
 
-  window.addEventListener("hashchange", () => renderRoute());
-  renderRoute(false);
+  window.addEventListener("hashchange", () => {
+    if (window.ProduzCloud?.isAuthenticated()) renderRoute();
+  });
+  if (window.ProduzCloud?.isAuthenticated()) renderRoute(false);
 })();
