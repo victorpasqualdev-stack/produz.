@@ -282,7 +282,7 @@
     </div>`;
   }
 
-  function renderBudgetSummary(value) {
+  function renderBudgetSummary(value, options = {}) {
     const budget = normalizeBudget(value);
     const amounts = calculateBudget(budget);
     const rows = [];
@@ -317,7 +317,7 @@
 
     return `<div class="budget-summary">
       ${rows.length ? rows.join("") : '<p class="budget-note">Nenhum efeito ou técnico adicionado.</p>'}
-      <div class="budget-total">${totalMarkup(amounts)}</div>
+      ${options.hideTotal ? "" : `<div class="budget-total">${totalMarkup(amounts)}</div>`}
     </div>`;
   }
 
