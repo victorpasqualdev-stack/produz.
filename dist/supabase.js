@@ -32,7 +32,11 @@
       ...options,
       headers: { ...headers, ...(session?.access_token ? { Authorization: "Bearer " + session.access_token } : {}), ...(options.headers || {}) },
     });
-    if (!response.ok) throw new Error("Supabase " + response.status);
+    if (!response.ok) {
+      let detail = "";
+      try { const body = await response.json(); detail = body.message || body.error_description || body.hint || ""; } catch (_) {}
+      throw new Error("Supabase " + response.status + (detail ? ": " + detail : ""));
+    }
     return response.status === 204 ? null : response.json();
   }
 

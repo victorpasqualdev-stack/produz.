@@ -1025,6 +1025,7 @@
     window.ProduzCloud?.save(saved).catch((error) => {
       console.error("Falha ao sincronizar evento com o Supabase", error);
       storageWarning = "Evento salvo neste dispositivo, mas não sincronizado com o banco.";
+      showToast("Supabase: " + (error.message || "não foi possível salvar"));
       renderRoute(false);
     });
     showToast(edit ? "Alterações salvas." : "Evento criado.");
