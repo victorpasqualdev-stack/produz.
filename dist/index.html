@@ -141,6 +141,22 @@
       </footer>
     </div>
   </dialog>
+  <dialog class="room-dialog schedule-dialog" id="effectsScheduleDialog" aria-labelledby="effectsScheduleTitle">
+    <div class="room-form">
+      <header class="room-dialog-head">
+        <h2 id="effectsScheduleTitle">Cronograma de efeitos</h2>
+        <button type="button" class="button icon-button" id="closeEffectsSchedule" aria-label="Fechar cronograma">×</button>
+      </header>
+      <div class="room-dialog-body">
+        <p class="muted">Texto pronto para o WhatsApp. Você pode editar a mensagem antes de copiar sem alterar o evento.</p>
+        <textarea id="effectsScheduleText" aria-label="Mensagem do cronograma de efeitos" spellcheck="false"></textarea>
+      </div>
+      <footer class="room-dialog-foot">
+        <p id="effectsScheduleStatus" role="status" aria-live="polite"></p>
+        <button type="button" class="button primary" id="copyEffectsSchedule">Copiar cronograma</button>
+      </footer>
+    </div>
+  </dialog>
   <div class="modal-backdrop" id="confirmModal" hidden><div class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"><h2 id="confirmTitle">Excluir evento?</h2><p>Essa ação remove o evento e todos os dados dele deste navegador.</p><div class="modal-actions"><button class="button secondary" type="button" data-modal-action="cancel">Cancelar</button><button class="button danger" type="button" data-modal-action="confirm">Excluir evento</button></div></div></div>
   <noscript>Ative o JavaScript para abrir a agenda de produção.</noscript>
 </body>

@@ -11,6 +11,9 @@
   const sectionsDialog = document.getElementById("sectionsDialog");
   const openSections = document.getElementById("openSections");
   const leaveSection = document.getElementById("leaveSection");
+  const effectsScheduleDialog = document.getElementById("effectsScheduleDialog");
+  const effectsScheduleText = document.getElementById("effectsScheduleText");
+  const effectsScheduleStatus = document.getElementById("effectsScheduleStatus");
   const locations = ["P12 Jurerê", "Milk Club"];
   const eventAreas = ["Piscina", "Palco"];
   const producers = ["Camila Spuldaro", "Victor Pasqual", "Camila Spuldaro & Victor Pasqual"];
@@ -232,6 +235,7 @@
 
   function renderRoute(focus = true) {
     rooms.close();
+    if (effectsScheduleDialog.open) effectsScheduleDialog.close();
     if (sectionsDialog.open) sectionsDialog.close();
     if (leaveSection.open) leaveSection.close();
     confirmModal.hidden = true;
@@ -294,6 +298,80 @@
     const global = budget.calculateBudget(record.budget);
     result.subtotalCents += global.technicianCents + global.laserCents;
     return result;
+  }
+
+  function effectsScheduleMoney(cents) {
+    return currency.format(cents / 100);
+  }
+
+  function effectsScheduleTextFor(record) {
+    const dateParts = isoDate(record.date).split("-");
+    const date = dateParts.length === 3 ? dateParts[2] + "/" + dateParts[1] : record.date;
+    const headline = record.line.filter((item) => item[3]);
+    const rows = [date + " – " + record.place + " | " + headline.map((item) => item[0].toUpperCase()).join(" + "), "", "*EFEITOS ESPECIAIS*"];
+    let hayze = 0;
+    for (const item of headline) {
+      const index = record.line.indexOf(item);
+      const value = budget.normalizeBudget(record.effectsByArtist?.[String(index)]);
+      const total = budget.calculateBudget(value);
+      if (!total.subtotalCents && !total.pendingCo2) continue;
+      rows.push("*" + item[0] + "*");
+      if (value.co2Machines > 0) {
+        rows.push("* " + String(value.co2Machines).padStart(2, "0") + " máquinas (palco)*");
+        rows.push("* " + value.co2Seconds + " segundos*");
+        rows.push("");
+      }
+      if (value.co2PistaMachines > 0) {
+        rows.push("* " + String(value.co2PistaMachines).padStart(2, "0") + " máquinas (pista)*");
+        rows.push("* " + value.co2PistaSeconds + " segundos*");
+        rows.push("");
+      }
+      if (value.stadiumActive) {
+        rows.push("* " + String(4 + value.stadiumExtra).padStart(2, "0") + " momentos com 01 Stadium Shot*");
+        rows.push("*(1 kg por máquina/disparo)*");
+        rows.push("");
+      } else if (value.stadiumExtra > 0) {
+        rows.push("* " + String(value.stadiumExtra).padStart(2, "0") + " momentos extras de papel picado*");
+        rows.push("");
+      }
+      hayze += total.co2Cents + total.co2PistaCents + total.stadiumCents + total.extraConfettiCents;
+    }
+    const globalValue = budget.normalizeBudget(record.budget);
+    const global = budget.calculateBudget(globalValue);
+    rows.push("LASER: " + (globalValue.laserActive ? "ATIVADO - " + effectsScheduleMoney(global.laserCents) : "DESATIVADO"));
+    rows.push("VALORES HAYZE: " + effectsScheduleMoney(hayze));
+    rows.push("Nº DE TÉCNICOS: " + globalValue.technicians + " - " + effectsScheduleMoney(global.technicianCents));
+    return rows.join("\n");
+  }
+
+  function openEffectsSchedule(record) {
+    if (!record) return;
+    effectsScheduleText.value = effectsScheduleTextFor(record);
+    effectsScheduleStatus.textContent = "";
+    effectsScheduleDialog.showModal();
+    effectsScheduleText.scrollTop = 0;
+  }
+
+  document.getElementById("closeEffectsSchedule").addEventListener("click", () => effectsScheduleDialog.close());
+  effectsScheduleText.addEventListener("input", () => { effectsScheduleStatus.textContent = ""; });
+  document.getElementById("copyEffectsSchedule").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(effectsScheduleText.value);
+    } catch {
+      effectsScheduleText.focus();
+      effectsScheduleText.select();
+      try {
+        if (!document.execCommand("copy")) throw new Error();
+      } catch {
+        effectsScheduleStatus.textContent = "Texto selecionado. Use a opção Copiar do seu dispositivo.";
+        return;
+      }
+    }
+    effectsScheduleStatus.textContent = "Cronograma copiado!";
+  });
+
+  function effectsScheduleButton() {
+    return '<button type="button" class="button secondary" data-action="effects-schedule">Gerar cronograma</button>';
   }
 
   function statusBadge(record) {
@@ -473,7 +551,7 @@
       case "dados": return panel("Dados do evento", overview(record));
       case "line-up": return panel("Line-up", lineList(record));
       case "camarins": return panel("Camarins", rooms.render(record, true));
-      case "efeitos": return panel("Efeitos por atração", effectsSummary(record) +
+      case "efeitos": return panel("Efeitos por atração", '<div class="panel-actions">' + effectsScheduleButton() + '</div>' + effectsSummary(record) +
         '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' +
         budget.renderBudgetSummary(record.budget, { hideTotal: true }) + '</div>' + otherEffects(record) + consolidatedEffects(record));
       case "setup": return panel("Setup técnico", equipmentList(record));
@@ -577,7 +655,7 @@
       ["Grupo do WhatsApp", groupUrl(record.group) ? "Link cadastrado" : "Não informado"],
     ])) + panel("Line-up", lineList(record)) +
       panel("Camarins", rooms.render(record)) +
-      panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget, {hideTotal: true}) + '</div>' + consolidatedEffects(record)) +
+      panel("Efeitos por atração", '<div class="panel-actions">' + effectsScheduleButton() + '</div>' + effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget, {hideTotal: true}) + '</div>' + consolidatedEffects(record)) +
       panel("Setup técnico", equipmentList(record));
   }
 
@@ -858,6 +936,11 @@
   content.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
+    if (button.dataset.action === "effects-schedule") {
+      const id = location.hash.match(/^#evento\/([^/]+)/)?.[1];
+      openEffectsSchedule(wizard?.record || records.find((record) => encodeURIComponent(record.id) === id));
+      return;
+    }
     if (button.dataset.action === "delete-event") {
       pendingDeleteId = button.dataset.id;
       confirmModal.hidden = false;

@@ -330,6 +330,7 @@ body:has(.sections-dialog[open], #leaveSection[open]) { overflow: hidden; }
 .panel { min-width: 0; padding: clamp(14px, 3.2vw, 24px); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .panel-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin-bottom: 14px; }
 .panel-heading p { margin-top: 3px; color: var(--muted); }
+.panel-actions { display: flex; justify-content: flex-end; margin-bottom: 14px; }
 .contact-actions { display: grid; gap: 8px; }
 .panel > :is(.field-note, .equipment-grid, .item-list + .field-grid, .equipment-grid + .field-grid) { margin-top: 14px; }
 .field-grid, .equipment-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
