@@ -5,7 +5,7 @@
     stadium: 220000,
     extraConfetti: 16000,
     technician: 35000,
-    laser: 120000,
+    laser: 125000,
   };
   const maxQuantity = 999;
   const maxSeconds = 86400;
@@ -325,6 +325,7 @@
   }
 
   window.ProduzBudget = {
+    laserUnitCents: price.laser,
     defaultBudget,
     normalizeBudget,
     calculateBudget,

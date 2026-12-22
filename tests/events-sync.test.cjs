@@ -130,7 +130,12 @@ test("Somente o banco salva eventos e as alterações chegam ao outro dispositiv
   await desktop.locator("#artistStart").fill("1500");
   await desktop.locator("#artistEnd").fill("1700");
   await desktop.locator("#artistHeadline").check();
-  for (let i = 0; i < 3; i++) await submit.click();
+  for (let i = 0; i < 2; i++) await submit.click();
+  await desktop.locator("#globalLaserActive").check();
+  assert.match(await desktop.locator("[data-global-laser-total]").innerText(), /1\.250,00/);
+  await desktop.locator("#globalLaserMachines").fill("4");
+  assert.match(await desktop.locator("[data-global-laser-total]").innerText(), /5\.000,00/);
+  await submit.click();
   await desktop.locator('#house-0').fill("3");
   await desktop.locator('#rental-0').fill("2");
   await desktop.locator('[data-equipment="RMX-IGNITE"]').fill("1");
@@ -152,6 +157,10 @@ test("Somente o banco salva eventos e as alterações chegam ao outro dispositiv
   await mobile.locator(".event-card").filter({ hasText: "Festival de teste" }).click();
   assert.equal(rows.length, 1);
   assert.equal(rows[0].data.name, "Festival de teste");
+  assert.match(await mobile.locator(".consolidated-final").innerText(), /5\.000,00/);
+  await mobile.locator('[data-action="effects-schedule"]').click();
+  assert.match(await mobile.locator("#effectsScheduleText").inputValue(), /LASER:\* ATIVADO - R\$\s5\.000,00/);
+  await mobile.locator("#closeEffectsSchedule").click();
   await mobile.locator('[data-action="setup-rider"]').click();
   const rider = await mobile.locator("#effectsScheduleText").inputValue();
   assert.match(rider, /\*A LOCAR — WORKDJ\*/);

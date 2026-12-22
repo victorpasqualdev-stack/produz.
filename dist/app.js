@@ -883,9 +883,9 @@
       '<p class="muted">Laser e técnicos não fazem parte do rider de uma atração.</p>' +
       '<div class="budget-card"><div class="budget-heading"><h3>Técnicos de efeitos</h3><span class="budget-line-price">R$ 350,00 cada</span></div>' +
       '<div class="budget-field-grid"><div class="budget-field"><label for="globalTechnicians">Quantidade de técnicos</label><input id="globalTechnicians" data-global-budget="technicians" type="number" min="0" max="999" value="' + (global.technicians || '') + '"></div></div><div class="budget-total"><div class="budget-total-row"><span>Valor dos técnicos</span><strong data-global-technician-total>R$ ' + ((global.technicians || 0) * 350).toLocaleString("pt-BR", {minimumFractionDigits: 2}) + '</strong></div></div></div>' +
-      '<div class="budget-card"><div class="budget-heading"><h3>Laser</h3><span class="budget-line-price">R$ 1.200,00 por máquina</span></div>' +
+      '<div class="budget-card"><div class="budget-heading"><h3>Laser</h3><span class="budget-line-price">' + amount(budget.laserUnitCents) + ' por máquina</span></div>' +
       '<label class="budget-toggle" for="globalLaserActive"><input id="globalLaserActive" data-global-budget="laserActive" type="checkbox" ' + (global.laserActive ? 'checked' : '') + '> <span>Ativar laser</span></label>' +
-      '<div class="budget-field-grid" data-global-laser ' + (global.laserActive ? '' : 'hidden') + '><div class="budget-field"><label for="globalLaserMachines">Máquinas de laser</label><input id="globalLaserMachines" data-global-budget="laserMachines" type="number" min="1" max="999" value="' + (global.laserActive ? global.laserMachines : '') + '"></div></div><div class="budget-total"><div class="budget-total-row"><span>Valor do laser</span><strong data-global-laser-total>R$ ' + ((global.laserActive ? global.laserMachines : 0) * 1200).toLocaleString("pt-BR", {minimumFractionDigits: 2}) + '</strong></div></div></div></section>' + otherEffects(record);
+      '<div class="budget-field-grid" data-global-laser ' + (global.laserActive ? '' : 'hidden') + '><div class="budget-field"><label for="globalLaserMachines">Máquinas de laser</label><input id="globalLaserMachines" data-global-budget="laserMachines" type="number" min="1" max="999" value="' + (global.laserActive ? global.laserMachines : '') + '"></div></div><div class="budget-total"><div class="budget-total-row"><span>Valor do laser</span><strong data-global-laser-total>' + amount(budget.calculateBudget(global).laserCents) + '</strong></div></div></div></section>' + otherEffects(record);
   }
 
   function stepProgress() {
@@ -1290,7 +1290,7 @@
     const technicianTotal = document.querySelector('[data-global-technician-total]');
     const laserTotal = document.querySelector('[data-global-laser-total]');
     if (technicianTotal) technicianTotal.textContent = (next.technicians * 350).toLocaleString("pt-BR", {style: "currency", currency: "BRL"});
-    if (laserTotal) laserTotal.textContent = ((next.laserActive ? next.laserMachines : 0) * 1200).toLocaleString("pt-BR", {style: "currency", currency: "BRL"});
+    if (laserTotal) laserTotal.textContent = amount(budget.calculateBudget(next).laserCents);
   }
 
   window.addEventListener("hashchange", () => {
