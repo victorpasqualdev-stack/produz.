@@ -474,6 +474,7 @@ select {
 .room-hours { display: grid; gap: 6px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
 .room-hours > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .room-hours dt { color: var(--muted); font-size: .875rem; }
+.room-hours dt small { display: block; font-size: .8125rem; }
 .room-hours dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 720; }
 @container (min-width: 340px) {
   .room-hours { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

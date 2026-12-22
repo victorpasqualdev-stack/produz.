@@ -141,7 +141,7 @@
       group: String(record.group || ""),
       status: statuses.includes(record.status) ? record.status : statuses[0],
       line,
-      rooms: rooms.normalize(record.rooms),
+      rooms: rooms.normalize(record.rooms, line),
       otherFx: otherFx.filter((item) => typeof item === "string"),
       budget: budget.normalizeBudget(record.budget, fx),
       effectsByArtist: record.effectsByArtist && typeof record.effectsByArtist === "object" ? Object.fromEntries(

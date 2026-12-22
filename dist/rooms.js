@@ -13,7 +13,14 @@
     return joined;
   }
 
-  function normalize(rooms) {
+  function deliveryTime(showTime) {
+    const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(showTime);
+    if (!match) return "";
+    const hour = (Number(match[1]) + 24 - 2) % 24;
+    return String(hour).padStart(2, "0") + ":" + match[2];
+  }
+
+  function normalize(rooms, line) {
     if (!Array.isArray(rooms)) return [];
     return rooms.filter((room) => spaces.includes(room?.name)).map((room) => ({
       name: room.name,
@@ -21,12 +28,12 @@
       occupant: room.occupant === "Equipe" ? "Equipe" : "Artista",
       artistId: String(room.artistId || ""),
       kitchenTime: String(room.kitchenTime || ""),
-      deliveryTime: String(room.deliveryTime || ""),
+      deliveryTime: deliveryTime(headline(line, String(room.artistId || ""))?.[1]),
     }));
   }
 
-  function headline(record, id) {
-    return record.line.find((item) => item[3] && item[4] === id);
+  function headline(line, id) {
+    return line.find((item) => item[3] && item[4] === id);
   }
 
   window.ProduzRooms = function ({ content, escapeHTML, orderedLine, formatTimeInput, getRecord, saveRooms, editLine }) {
@@ -39,7 +46,9 @@
     let editing = null;
 
     function card(record, room, index, editable) {
-      const artist = headline(record, room.artistId);
+      const artist = headline(record.line, room.artistId);
+      const delivery = deliveryTime(artist?.[1]);
+      const previousDay = delivery && delivery > artist[1];
       const label = [room.name, ...room.joined].join(" + ");
       const hour = (title, value) => '<div><dt>' + title + '</dt><dd>' + escapeHTML(value || "A definir") + '</dd></div>';
       return '<article class="room-card" data-room-index="' + index + '">' +
@@ -47,7 +56,7 @@
         (artist ? '<p class="room-occupant">' + escapeHTML(artist[0]) + '</p>' :
           '<p class="room-warning">A atração saiu dos headlines. Edite o camarim para escolher outro artista ou remova a reserva.</p>') +
         '<dl class="room-hours">' + hour("Horário do show", artist?.[1]) + hour("Cozinha sobe", room.kitchenTime) +
-        hour("Entrega do camarim", room.deliveryTime) + '</dl>' +
+        hour("Entrega do camarim" + (previousDay ? '<small class="muted">Dia anterior ao show</small>' : ''), delivery) + '</dl>' +
         (editable ? '<div class="room-card-actions">' +
           (record.line.some((item) => item[3]) ? '<button type="button" class="button secondary" data-room-action="edit">Editar</button>' : '') +
           '<button type="button" class="button quiet danger" data-room-action="remove">Remover</button></div>' +
@@ -96,6 +105,16 @@
       updateSpaceOptions();
     }
 
+    function updateTimes(artist) {
+      const show = artist?.[1] || "";
+      const delivery = deliveryTime(show);
+      fields.showTime.value = show;
+      fields.deliveryTime.value = delivery;
+      document.getElementById("deliveryNote").textContent = delivery > show
+        ? "Entrega automática 2h antes do show, no dia anterior."
+        : "Entrega automática 2h antes do show.";
+    }
+
     function open(record, index) {
       const artists = orderedLine(record).filter(({ item }) => item[3]);
       if (!artists.length) return;
@@ -112,9 +131,8 @@
         spaces.map((space) => '<option>' + space + '</option>').join("");
       fields.roomName.value = room?.name || "";
       renderSpaceOptions(room?.joined);
-      fields.showTime.value = headline(record, selected)?.[1] || "";
+      updateTimes(headline(record.line, selected));
       fields.kitchenTime.value = room?.kitchenTime || "";
-      fields.deliveryTime.value = room?.deliveryTime || "";
       error.hidden = true;
       dialog.showModal();
       form.querySelector(".room-dialog-body").scrollTop = 0;
@@ -129,13 +147,13 @@
 
     form.addEventListener("input", (event) => {
       error.hidden = true;
-      if (["kitchenTime", "deliveryTime"].includes(event.target.name)) {
+      if (event.target.name === "kitchenTime") {
         event.target.value = formatTimeInput(event.target.value);
       }
     });
     form.addEventListener("change", (event) => {
       const field = event.target;
-      if (field.name === "roomArtist") fields.showTime.value = headline(editing.record, field.value)?.[1] || "";
+      if (field.name === "roomArtist") updateTimes(headline(editing.record.line, field.value));
       if (field.name === "roomName") renderSpaceOptions(checkedSpaces());
       if (field.name === "joined") updateSpaceOptions();
     });
@@ -147,17 +165,16 @@
       if (!editing || !dialog.open) return;
       const { record, index } = editing;
       const artistId = artistChoices.querySelector("input:checked")?.value;
-      if (!headline(record, artistId)) return invalid("Selecione um headline.", artistChoices.querySelector("input"));
+      const artist = headline(record.line, artistId);
+      if (!artist) return invalid("Selecione um headline.", artistChoices.querySelector("input"));
       if (!fields.roomName.value) return invalid("Selecione o camarim.", fields.roomName);
-      for (const field of [fields.kitchenTime, fields.deliveryTime]) {
-        if (field.value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(field.value)) {
-          return invalid("Informe um horário válido entre 00:00 e 23:59.", field);
-        }
+      if (fields.kitchenTime.value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(fields.kitchenTime.value)) {
+        return invalid("Informe um horário válido entre 00:00 e 23:59.", fields.kitchenTime);
       }
       const rooms = record.rooms.slice();
       rooms[index] = {
         name: fields.roomName.value, joined: checkedSpaces(), artistId, occupant: fields.occupant.value,
-        kitchenTime: fields.kitchenTime.value, deliveryTime: fields.deliveryTime.value,
+        kitchenTime: fields.kitchenTime.value, deliveryTime: deliveryTime(artist[1]),
       };
       if (!saveRooms(record, rooms)) return invalid("Não foi possível salvar o camarim. Verifique o espaço no navegador.");
       dialog.close();
@@ -188,7 +205,7 @@
 
     return {
       render, normalize,
-      hasUnassigned: (record) => record.rooms.some((room) => !headline(record, room.artistId)),
+      hasUnassigned: (record) => record.rooms.some((room) => !headline(record.line, room.artistId)),
       close() { if (dialog.open) dialog.close(); },
     };
   };

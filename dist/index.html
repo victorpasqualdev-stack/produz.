@@ -104,9 +104,10 @@
           </div>
           <div class="field">
             <label for="deliveryTime">Entrega do camarim</label>
-            <input id="deliveryTime" name="deliveryTime" inputmode="numeric" maxlength="5" placeholder="HH:MM">
+            <input id="deliveryTime" name="deliveryTime" readonly aria-describedby="deliveryNote" placeholder="Automático">
           </div>
         </div>
+        <p class="muted" id="deliveryNote">Entrega automática 2h antes do show.</p>
       </div>
       <footer class="room-dialog-foot">
         <button class="button secondary" type="button" data-close-room>Cancelar</button>
