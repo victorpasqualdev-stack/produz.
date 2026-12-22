@@ -6,6 +6,7 @@
   const budget = window.ProduzBudget;
   const content = document.getElementById("content");
   const toast = document.getElementById("toast");
+  const confirmModal = document.getElementById("confirmModal");
   const locations = ["P12 Jurerê", "Milk Club"];
   const eventAreas = ["Piscina", "Palco"];
   const producers = ["Camila Spuldaro", "Victor Pasqual", "Camila Spuldaro & Victor Pasqual"];
@@ -23,6 +24,7 @@
   let eventScope = "";
   let wizard = null;
   let storageWarning = "";
+  let pendingDeleteId = "";
   let records = loadRecords();
 
   function escapeHTML(value) {
@@ -674,12 +676,8 @@
     const button = event.target.closest("button[data-action]");
     if (!button) return;
     if (button.dataset.action === "delete-event") {
-      const id = button.dataset.id;
-      if (!window.confirm("Excluir este evento e todos os dados dele?")) return;
-      records = records.filter((item) => item.id !== id);
-      localStorage.setItem(storageKey, JSON.stringify(records));
-      showToast("Evento excluído.");
-      location.hash = "#eventos";
+      pendingDeleteId = button.dataset.id;
+      confirmModal.hidden = false;
       return;
     }
     if (!wizard) return;
@@ -702,6 +700,22 @@
     renderEditor();
     if (action.includes("artist")) document.getElementById("artist")?.focus();
     if (action === "add-equipment") document.getElementById("customEquipment")?.focus();
+  });
+
+  confirmModal.addEventListener("click", (event) => {
+    const action = event.target.closest("[data-modal-action]")?.dataset.modalAction;
+    if (action === "cancel") {
+      confirmModal.hidden = true;
+      pendingDeleteId = "";
+    }
+    if (action === "confirm" && pendingDeleteId) {
+      records = records.filter((item) => item.id !== pendingDeleteId);
+      localStorage.setItem(storageKey, JSON.stringify(records));
+      confirmModal.hidden = true;
+      pendingDeleteId = "";
+      showToast("Evento excluído.");
+      location.hash = "#eventos";
+    }
   });
 
   content.addEventListener("input", (event) => {
