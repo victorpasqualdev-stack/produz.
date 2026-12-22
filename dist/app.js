@@ -308,7 +308,7 @@
     const dateParts = isoDate(record.date).split("-");
     const date = dateParts.length === 3 ? dateParts[2] + "/" + dateParts[1] : record.date;
     const headline = record.line.filter((item) => item[3]);
-    const rows = [date + " – " + record.place + " | " + headline.map((item) => item[0].toUpperCase()).join(" + "), "", "*EFEITOS ESPECIAIS*"];
+    const rows = ["*" + date + " – " + record.place + " | " + headline.map((item) => item[0].toUpperCase()).join(" + ") + "*", "", "*EFEITOS ESPECIAIS*"];
     let hayze = 0;
     for (const item of headline) {
       const index = record.line.indexOf(item);
@@ -317,30 +317,29 @@
       if (!total.subtotalCents && !total.pendingCo2) continue;
       rows.push("*" + item[0] + "*");
       if (value.co2Machines > 0) {
-        rows.push("* " + String(value.co2Machines).padStart(2, "0") + " máquinas (palco)*");
-        rows.push("* " + value.co2Seconds + " segundos*");
+        rows.push("• " + String(value.co2Machines).padStart(2, "0") + " SIMULADORAS CO2 (PALCO)");
+        rows.push("• " + value.co2Seconds + " SEGUNDOS (45kg)");
         rows.push("");
       }
       if (value.co2PistaMachines > 0) {
-        rows.push("* " + String(value.co2PistaMachines).padStart(2, "0") + " máquinas (pista)*");
-        rows.push("* " + value.co2PistaSeconds + " segundos*");
+        rows.push("• " + String(value.co2PistaMachines).padStart(2, "0") + " SIMULADORAS CO2 (PISTA)");
+        rows.push("• " + value.co2PistaSeconds + " SEGUNDOS (45kg)");
         rows.push("");
       }
       if (value.stadiumActive) {
-        rows.push("* " + String(4 + value.stadiumExtra).padStart(2, "0") + " momentos com 01 Stadium Shot*");
-        rows.push("*(1 kg por máquina/disparo)*");
+        rows.push("• 02 STADIUM SHOTS c/ 4 MOMENTOS");
         rows.push("");
       } else if (value.stadiumExtra > 0) {
-        rows.push("* " + String(value.stadiumExtra).padStart(2, "0") + " momentos extras de papel picado*");
+        rows.push("• " + String(value.stadiumExtra).padStart(2, "0") + " MOMENTOS EXTRAS DE PAPEL PICADO");
         rows.push("");
       }
       hayze += total.co2Cents + total.co2PistaCents + total.stadiumCents + total.extraConfettiCents;
     }
     const globalValue = budget.normalizeBudget(record.budget);
     const global = budget.calculateBudget(globalValue);
-    rows.push("LASER: " + (globalValue.laserActive ? "ATIVADO - " + effectsScheduleMoney(global.laserCents) : "DESATIVADO"));
-    rows.push("VALORES HAYZE: " + effectsScheduleMoney(hayze));
-    rows.push("Nº DE TÉCNICOS: " + globalValue.technicians + " - " + effectsScheduleMoney(global.technicianCents));
+    rows.push("*LASER:* " + (globalValue.laserActive ? "ATIVADO - " + effectsScheduleMoney(global.laserCents) : "DESATIVADO"));
+    rows.push("*VALORES HAYZE:* " + effectsScheduleMoney(hayze));
+    rows.push("*Nº DE TÉCNICOS:* " + globalValue.technicians + " - " + effectsScheduleMoney(global.technicianCents));
     return rows.join("\n");
   }
 
