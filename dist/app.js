@@ -31,6 +31,7 @@
   const equipmentOptions = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE", "DJM-900nxs2"];
   const houseEquipment = ["CDJ 3000", "DJM-A9", "DJM-900nxs2"];
   const workDjEquipment = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE"];
+  const cotempoName = "KIT PADRÃO COTEMPO";
   const monthNames = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
   const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
   const dateFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -148,6 +149,7 @@
         Object.entries(record.effectsByArtist).map(([key, value]) => [key, budget.normalizeBudget(value)])
       ) : {},
       setup: normalizeEquipment(record.setup),
+      cotempoAreas: eventAreas.filter((area) => Array.isArray(record.cotempoAreas) && record.cotempoAreas.includes(area)),
       demo: record.demo === true || /^d[12]$/.test(String(record.id)),
     };
   }
@@ -431,10 +433,13 @@
   }
 
   function equipmentList(record) {
-    if (!record.setup.length) return '<p class="muted">Nenhum equipamento cadastrado.</p>';
+    const kit = record.cotempoAreas.length
+      ? '<li class="item-row"><div class="item-main"><strong>' + cotempoName + '</strong><small>' +
+        record.cotempoAreas.join(" + ") + '</small></div></li>' : '';
+    if (!record.setup.length && !kit) return '<p class="muted">Nenhum equipamento cadastrado.</p>';
     return '<ul class="item-list">' + record.setup.map(({name, quantity, source}) =>
       '<li class="item-row"><div class="item-main"><strong>' + escapeHTML(name) + '</strong><small>' + escapeHTML(source || '') + '</small></div><span>' +
-      quantity + '×</span></li>').join("") + '</ul>';
+      quantity + '×</span></li>').join("") + kit + '</ul>';
   }
 
   function otherEffects(record) {
@@ -539,6 +544,19 @@
       (wizard.artistIndex >= 0 ? '<button class="button quiet" type="button" data-action="cancel-artist">Cancelar edição</button>' : '') + '</div>';
   }
 
+  function cotempoFields(record) {
+    const enabled = wizard.cotempoEnabled ?? record.cotempoAreas.length > 0;
+    return '<section class="setup-module cotempo-module" aria-labelledby="cotempo-title">' +
+      '<div class="panel-heading"><h3 id="cotempo-title">' + cotempoName + '</h3>' +
+      '<label class="check-option"><input type="checkbox" id="cotempoEnabled" aria-controls="cotempoAreas"' +
+      (enabled ? ' checked' : '') + '><span>Usar kit</span></label></div>' +
+      '<fieldset id="cotempoAreas"' + (enabled ? '' : ' hidden disabled') + '>' +
+      '<legend>Onde o kit será usado?</legend><div class="check-options">' +
+      eventAreas.map((area) => '<label class="check-option"><input type="checkbox" name="cotempoArea" value="' +
+        area + '"' + (record.cotempoAreas.includes(area) ? ' checked' : '') + '><span>' + area + '</span></label>').join("") +
+      '</div></fieldset></section>';
+  }
+
   function equipmentFields(record) {
     const module = (title, source, names, offset) => '<section class="setup-module"><div class="panel-heading"><h3>' + title + '</h3><span class="muted">' + (source === "WorkDJ" ? "Locação" : "Disponível") + '</span></div><div class="equipment-grid">' + names.map((name, index) => {
       const current = record.setup.find((item) => item.name === name && item.source === source);
@@ -546,8 +564,9 @@
         '</label><input id="equipment-' + (offset + index) + '" data-equipment="' + escapeHTML(name) + '" data-source="' + source +
         '" type="number" inputmode="numeric" min="0" max="999" step="1" value="' + (current?.quantity || '') + '"></div>';
     }).join("") + '</div></section>';
-    return '<p class="muted">Selecione itens da casa, da WorkDJ ou combine os dois módulos.</p>' +
-      module("Equipamento da Casa", "Equipamento da Casa", houseEquipment, 0) + module("WorkDJ", "WorkDJ", workDjEquipment, 10) + '<div class="field-grid">' +
+    return '<p class="muted setup-intro">Selecione itens da casa, da WorkDJ ou combine os dois módulos.</p>' +
+      module("Equipamento da Casa", "Equipamento da Casa", houseEquipment, 0) + module("WorkDJ", "WorkDJ", workDjEquipment, 10) +
+      cotempoFields(record) + '<div class="field-grid">' +
       inputField("Outro equipamento", "customEquipment", "", 'maxlength="70" placeholder="Nome do equipamento"') +
       inputField("Quantidade", "customQuantity", "", 'type="number" inputmode="numeric" min="1" max="999" step="1" placeholder="1"') +
       '</div><div class="actions"><button class="button secondary" type="button" data-action="add-equipment">Adicionar equipamento</button></div>';
@@ -721,6 +740,11 @@
   function readSetup(form, validate, addCustom = false) {
     const fields = Array.from(form.querySelectorAll("[data-equipment]"));
     if (validate && fields.some((field) => !field.reportValidity())) return false;
+    const useKit = form.elements.cotempoEnabled.checked;
+    const areas = useKit ? Array.from(form.querySelectorAll('[name="cotempoArea"]:checked'), (field) => field.value) : [];
+    if (validate && !addCustom && useKit && !areas.length) {
+      return formError("Selecione Piscina, Palco ou os dois para o KIT PADRÃO COTEMPO.", form.querySelector('[name="cotempoArea"]'));
+    }
     const setup = normalizeEquipment(fields.map((field) => ({ name: field.dataset.equipment, source: field.dataset.source, quantity: Number(field.value) })));
     setup.push(...wizard.record.setup.filter((item) => !fields.some((field) =>
       item.name === field.dataset.equipment && item.source === field.dataset.source)));
@@ -732,6 +756,8 @@
       setup.push({ name: customName.value.trim(), source: "Equipamento da Casa", quantity: Number(customQuantity.value || 1) });
     }
     wizard.record.setup = normalizeEquipment(setup);
+    wizard.cotempoEnabled = useKit;
+    wizard.record.cotempoAreas = areas;
     return true;
   }
 
@@ -896,6 +922,11 @@
   });
 
   content.addEventListener("change", (event) => {
+    if (event.target.id === "cotempoEnabled") {
+      const areas = document.getElementById("cotempoAreas");
+      areas.hidden = areas.disabled = !event.target.checked;
+      return;
+    }
     if (event.target.matches("[data-global-budget]")) {
       updateGlobalBudget();
       return;
