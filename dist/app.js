@@ -130,6 +130,7 @@
     } catch (error) {
       console.error("Falha ao atualizar eventos do Supabase", error);
       storageWarning = "Não foi possível sincronizar com o banco. Os dados locais continuam disponíveis.";
+      showToast("Leitura Supabase: " + (error.message || "erro desconhecido"));
     } finally {
       cloudSyncing = false;
     }
