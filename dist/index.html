@@ -22,6 +22,7 @@
         <a class="nav-link" href="#eventos" data-nav="events"><span class="icon" aria-hidden="true">▦</span> Eventos</a>
         <a class="nav-link" href="#novo" data-nav="new"><span class="icon" aria-hidden="true">＋</span> Novo evento</a>
       </nav>
+      <nav id="eventSections" class="event-sections" aria-label="Seções do evento" hidden></nav>
       <div class="sidebar-footer">
         <small>Locais de produção</small>
         <strong>P12 Jurerê</strong>
@@ -40,8 +41,27 @@
   </div>
   <nav class="mobile-nav" aria-label="Menu principal">
     <a class="nav-link" href="#eventos" data-nav="events"><span class="icon" aria-hidden="true">▦</span> Eventos</a>
+    <button class="nav-link" id="openSections" type="button" aria-controls="sectionsDialog" aria-haspopup="dialog" aria-expanded="false" hidden>
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      Seções
+    </button>
     <a class="nav-link" href="#novo" data-nav="new"><span class="icon" aria-hidden="true">＋</span> Novo evento</a>
   </nav>
+  <dialog id="sectionsDialog" class="sections-dialog" aria-labelledby="sectionsTitle">
+    <header>
+      <h2 id="sectionsTitle">Seções do evento</h2>
+      <button id="closeSections" class="button icon-button" type="button" aria-label="Fechar menu">×</button>
+    </header>
+    <nav id="mobileSections" class="event-sections" aria-label="Seções do evento"></nav>
+  </dialog>
+  <dialog id="leaveSection" class="confirm-modal" aria-labelledby="leaveSectionTitle">
+    <h2 id="leaveSectionTitle">Sair sem salvar?</h2>
+    <p>As alterações que você fez neste evento serão descartadas.</p>
+    <div class="modal-actions">
+      <button type="button" class="button secondary" id="keepEditing" autofocus>Continuar editando</button>
+      <button type="button" class="button danger" id="discardChanges">Sair sem salvar</button>
+    </div>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <dialog class="room-dialog" id="roomDialog" aria-labelledby="roomTitle">
     <form id="roomForm" class="room-form" autocomplete="off" novalidate>

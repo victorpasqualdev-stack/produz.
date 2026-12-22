@@ -6,6 +6,11 @@
   const content = document.getElementById("content");
   const toast = document.getElementById("toast");
   const confirmModal = document.getElementById("confirmModal");
+  const eventSections = document.getElementById("eventSections");
+  const mobileSections = document.getElementById("mobileSections");
+  const sectionsDialog = document.getElementById("sectionsDialog");
+  const openSections = document.getElementById("openSections");
+  const leaveSection = document.getElementById("leaveSection");
   const locations = ["P12 Jurerê", "Milk Club"];
   const eventAreas = ["Piscina", "Palco"];
   const producers = ["Camila Spuldaro", "Victor Pasqual", "Camila Spuldaro & Victor Pasqual"];
@@ -14,6 +19,15 @@
   const roomStep = steps.indexOf("Camarins");
   const effectsStep = steps.indexOf("Efeitos e técnicos");
   const setupStep = steps.indexOf("Setup");
+  const sections = [
+    { slug: "", label: "Visão geral", icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" },
+    { slug: "dados", label: "Dados do evento", step: 0, icon: "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18M7 15h4" },
+    { slug: "line-up", label: "Line-up", step: 1, icon: "M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11" },
+    { slug: "camarins", label: "Camarins", step: roomStep, icon: "M3 21h18M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17m-5-9h1" },
+    { slug: "efeitos", label: "Efeitos e técnicos", step: effectsStep, icon: "m10 4 2.3 6.7L19 13l-6.7 2.3L10 22l-2.3-6.7L1 13l6.7-2.3L10 4ZM19 2v6m-3-3h6" },
+    { slug: "setup", label: "Setup técnico", step: setupStep, icon: "M5 3v4m0 4v10M3 7h4v4H3zM12 3v11m0 4v3m-2-7h4v4h-4zM19 3v6m0 4v8m-2-12h4v4h-4z" },
+    { slug: "comunicacao", label: "Comunicação", icon: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2ZM8 9h8m-8 4h5" },
+  ];
   const equipmentOptions = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE", "DJM-900nxs2"];
   const houseEquipment = ["CDJ 3000", "DJM-A9", "DJM-900nxs2"];
   const workDjEquipment = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE"];
@@ -25,6 +39,7 @@
   let query = "";
   let eventScope = "";
   let wizard = null;
+  let activeSection = sections[0];
   let storageWarning = "";
   let pendingDeleteId = "";
   const rooms = window.ProduzRooms({
@@ -168,18 +183,75 @@
     return "#evento/" + encodeURIComponent(record.id) + (edit ? "/editar" : "");
   }
 
+  function sectionHref(record, section) {
+    return eventHref(record) + (section.slug ? "/" + section.slug : "");
+  }
+
+  function renderSections(record) {
+    eventSections.hidden = openSections.hidden = !record;
+    const menu = record ? '<div class="section-event"><small>Evento selecionado</small><strong>' +
+      escapeHTML(record.name) + '</strong></div>' + sections.map((section) =>
+      '<a class="nav-link" data-section="' + section.slug + '" href="' + escapeHTML(sectionHref(record, section)) + '"' +
+      (section === activeSection ? ' aria-current="page"' : '') +
+      '><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="' + section.icon + '"/></svg>' + section.label + '</a>').join("") : "";
+    eventSections.innerHTML = mobileSections.innerHTML = menu;
+  }
+
+  openSections.addEventListener("click", () => {
+    sectionsDialog.showModal();
+    openSections.setAttribute("aria-expanded", "true");
+    mobileSections.querySelector('[aria-current="page"]')?.focus();
+  });
+  document.getElementById("closeSections").addEventListener("click", () => sectionsDialog.close());
+  sectionsDialog.addEventListener("close", () => openSections.setAttribute("aria-expanded", "false"));
+  sectionsDialog.addEventListener("click", (event) => {
+    if (event.target.closest("a") || (event.target === sectionsDialog && event.clientX > sectionsDialog.getBoundingClientRect().right)) {
+      sectionsDialog.close();
+    }
+  });
+  window.matchMedia?.("(min-width: 960px)").addEventListener?.("change", (event) => {
+    if (event.matches && sectionsDialog.open) sectionsDialog.close();
+  });
+
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest('a[href^="#"]');
+    if (!link || !wizard?.dirty || !wizard.record.id || link.hash === location.hash ||
+      event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    leaveSection.dataset.destination = link.hash;
+    leaveSection.showModal();
+  });
+  document.getElementById("keepEditing").addEventListener("click", () => leaveSection.close());
+  document.getElementById("discardChanges").addEventListener("click", () => {
+    leaveSection.close();
+    location.hash = leaveSection.dataset.destination;
+  });
+
   function renderRoute(focus = true) {
     rooms.close();
+    if (sectionsDialog.open) sectionsDialog.close();
+    if (leaveSection.open) leaveSection.close();
+    confirmModal.hidden = true;
+    pendingDeleteId = "";
     const hash = location.hash.slice(1);
-    const match = hash.match(/^evento\/([^/]+)(\/editar(\/line-up)?)?$/);
+    const match = hash.match(/^evento\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?$/);
     let record;
     if (match) {
       try { record = records.find((item) => item.id === decodeURIComponent(match[1])); } catch {}
     }
 
-    if (hash === "novo" || (record && match[2])) {
+    const fullEditor = record && match[2] === "editar" && (!match[3] || match[3] === "line-up");
+    activeSection = sections.find((section) => section.slug === match?.[2]) || sections[0];
+    const directEdit = record && match[3] === "editar" && activeSection.step !== undefined && activeSection.step !== roomStep;
+    renderSections(record);
+    if (hash === "novo" || fullEditor || directEdit) {
       if (wizard?.key !== hash) {
-        wizard = { key: hash, step: match?.[3] ? 1 : 0, record: record ? normalizeRecord(record) : blankRecord(), artistIndex: -1, effectArtistIndex: 0 };
+        wizard = {
+          key: hash, step: directEdit ? activeSection.step : (match?.[3] === "line-up" ? 1 : 0),
+          section: directEdit ? activeSection : null,
+          record: record ? normalizeRecord(record) : blankRecord(), artistIndex: -1, effectArtistIndex: 0,
+        };
       }
       renderEditor();
     } else {
@@ -189,11 +261,13 @@
     }
 
     for (const nav of document.querySelectorAll("[data-nav]")) {
-      const active = nav.dataset.nav === (wizard ? "new" : "events");
+      const active = !record && nav.dataset.nav === (wizard ? "new" : "events");
       nav.classList.toggle("active", active);
       if (active) nav.setAttribute("aria-current", "page");
       else nav.removeAttribute("aria-current");
     }
+    document.title = record ? (fullEditor ? "Editar evento" : activeSection.label) + " · " + record.name + " — Produz" :
+      (wizard ? "Novo evento — Produz" : "Produz — Produção de eventos");
     if (focus) focusHeading();
   }
 
@@ -389,23 +463,41 @@
     ].join("");
   }
 
+  function eventPanel(record, slug) {
+    switch (slug) {
+      case "dados": return panel("Dados do evento", overview(record));
+      case "line-up": return panel("Line-up", lineList(record));
+      case "camarins": return panel("Camarins", rooms.render(record, true));
+      case "efeitos": return panel("Efeitos por atração", effectsSummary(record) +
+        '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' +
+        budget.renderBudgetSummary(record.budget, { hideTotal: true }) + '</div>' + otherEffects(record) + consolidatedEffects(record));
+      case "setup": return panel("Setup técnico", equipmentList(record));
+      case "comunicacao": return panel("Comunicação", '<div class="contact-actions">' + contacts(record) + '</div>');
+    }
+  }
+
   function renderDetails(record) {
+    const { slug, step } = activeSection;
+    const overviewPage = !slug;
+    const main = overviewPage
+      ? '<div class="detail-grid"><div class="main-column">' +
+          ["line-up", "camarins", "efeitos", "setup"].map((key) => eventPanel(record, key)).join("") +
+          '</div><aside class="aside-column">' + eventPanel(record, "dados") + eventPanel(record, "comunicacao") + '</aside></div>'
+      : eventPanel(record, slug);
+    const editAction = overviewPage
+      ? '<a class="button secondary" href="' + eventHref(record, true) + '">Editar evento</a>' +
+        '<button class="button quiet danger" type="button" data-action="delete-event" data-id="' + escapeHTML(record.id) + '">Excluir evento</button>'
+      : step !== undefined && step !== roomStep
+        ? '<a class="button secondary" href="' + sectionHref(record, activeSection) + '/editar">Editar ' +
+          activeSection.label.toLowerCase() + '</a>' : '';
     content.innerHTML = [
-      '<header class="page-header"><a class="breadcrumb" href="#eventos">Todos os eventos</a>',
-      '<div class="page-heading"><div><div class="eyebrow">' + (record.demo ? "Evento de exemplo" : "Produção do evento") + '</div>',
+      '<header class="page-header"><a class="breadcrumb" href="' + (overviewPage ? '#eventos' : eventHref(record)) + '">' +
+        (overviewPage ? 'Todos os eventos' : 'Visão geral do evento') + '</a>',
+      '<div class="page-heading"><div><div class="eyebrow">' + activeSection.label + '</div>',
       '<h1 tabindex="-1">' + escapeHTML(record.name) + '</h1><p class="lede">' +
       escapeHTML(record.place) + ' · ' + escapeHTML(displayDate(record.date)) + '</p></div>',
-      '<div class="heading-actions">' + statusBadge(record) + '<a class="button secondary" href="' +
-      eventHref(record, true) + '">Editar evento</a><button class="button quiet danger" type="button" data-action="delete-event" data-id="' + escapeHTML(record.id) + '">Excluir evento</button></div></div></header>',
-      '<div class="detail-grid"><div class="main-column">' +
-        panel("Line-up", lineList(record)) +
-        panel("Camarins", rooms.render(record, true)) +
-        panel("Efeitos por atração", effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget, {hideTotal: true}) + '</div>' + otherEffects(record) + consolidatedEffects(record)) +
-        panel("Setup técnico", equipmentList(record)) +
-      '</div><aside class="aside-column">' +
-        panel("Dados do evento", overview(record)) +
-        panel("Comunicação", '<div class="contact-actions">' + contacts(record) + '</div>') +
-      '</aside></div>',
+      '<div class="heading-actions">' + statusBadge(record) + editAction + '</div></div></header>',
+      main,
     ].join("");
   }
 
@@ -476,7 +568,7 @@
       const total = budget.calculateBudget(value);
       return total.subtotalCents > 0 || total.pendingCo2;
     });
-    if (!active.length) return '<p class="muted">Nenhum efeito configurado.</p>' + consolidatedEffects(record);
+    if (!active.length) return '<p class="muted">Nenhum efeito configurado.</p>';
     return active.map(([index, value]) => '<div class="effect-artist-summary"><h3>' +
       escapeHTML(record.line[Number(index)]?.[0] || "Atração") + '</h3>' + budget.renderBudgetSummary(value, {hideTotal: true}) + '</div>').join('');
   }
@@ -485,8 +577,7 @@
     const total = { co2Cents: 0, co2PistaCents: 0, stadiumCents: 0, extraConfettiCents: 0, technicianCents: 0, laserCents: 0 };
     for (const value of Object.values(record.effectsByArtist || {})) {
       const next = budget.calculateBudget(value);
-      for (const key of Object.keys(total)) if (key !== "stadiumCents") total[key] += next[key] || 0;
-      if (value.stadiumActive) total.stadiumCents += 220000;
+      for (const key of Object.keys(total)) total[key] += next[key] || 0;
     }
     const global = budget.calculateBudget(record.budget);
     total.technicianCents += global.technicianCents || 0;
@@ -534,9 +625,16 @@
   }
 
   function renderEditor() {
-    const { record, step } = wizard;
-    const total = budget.calculateBudget(record.budget);
-    const back = record.id ? eventHref(record) : "#eventos";
+    const { record, step, section } = wizard;
+    if (record.id && !section) {
+      const current = sections.find((item) => item.step === step) || sections[0];
+      if (activeSection !== current) {
+        activeSection = current;
+        renderSections(record);
+      }
+    }
+    const total = eventBudget(record);
+    const back = section ? sectionHref(record, section) : (record.id ? eventHref(record) : "#eventos");
     const stepTitle = ["Informações do evento", "Line-up e horários", "Camarins", "Efeitos e técnicos", "Equipamentos do setup", "Revisão do evento"][step];
     const stepBody = [
       () => eventFields(record),
@@ -548,17 +646,18 @@
     ][step]();
     content.innerHTML = [
       '<header class="page-header"><a class="breadcrumb" href="' + back + '">' +
-        (record.id ? "Voltar ao evento" : "Todos os eventos") + '</a>',
+        (section ? "Voltar para " + section.label : record.id ? "Voltar ao evento" : "Todos os eventos") + '</a>',
       '<div class="page-heading"><div><div class="eyebrow">' + (record.id ? "Edição do evento" : "Novo evento") + '</div>',
       '<h1 tabindex="-1">' + stepTitle + '</h1></div></div></header>',
-      stepProgress(),
+      section ? '' : stepProgress(),
       '<div class="editor-grid"><form id="event-editor" class="main-column" novalidate>',
       step === steps.length - 1 ? stepBody : '<section class="panel">' + stepBody + '</section>',
       '<p id="form-error" class="form-error" role="alert" hidden></p>',
       '<div class="actions wizard-actions">',
-      step > 0 ? '<button class="button secondary" type="button" data-action="back">Voltar</button>' : '',
+      section ? '<a class="button secondary" href="' + back + '">Cancelar</a>' :
+        step > 0 ? '<button class="button secondary" type="button" data-action="back">Voltar</button>' : '',
       '<button class="button primary" type="submit">' +
-        (step === steps.length - 1 ? (record.id ? "Salvar alterações" : "Finalizar evento") : "Continuar") + '</button></div></form>',
+        (section || step === steps.length - 1 ? (record.id ? "Salvar alterações" : "Finalizar evento") : "Continuar") + '</button></div></form>',
       '<aside class="aside-column">' + panel("Resumo da produção", infoList([
         ["Evento", escapeHTML(record.name || "A definir")],
         ["Local", escapeHTML(record.place)],
@@ -623,6 +722,8 @@
     const fields = Array.from(form.querySelectorAll("[data-equipment]"));
     if (validate && fields.some((field) => !field.reportValidity())) return false;
     const setup = normalizeEquipment(fields.map((field) => ({ name: field.dataset.equipment, source: field.dataset.source, quantity: Number(field.value) })));
+    setup.push(...wizard.record.setup.filter((item) => !fields.some((field) =>
+      item.name === field.dataset.equipment && item.source === field.dataset.source)));
     const customName = form.elements.customEquipment;
     const customQuantity = form.elements.customQuantity;
     if (validate && (addCustom || customName.value.trim() || customQuantity.value)) {
@@ -638,7 +739,11 @@
     const current = budget.updateBudgetEditor(form);
     if (wizard.step === effectsStep) wizard.record.effectsByArtist[String(wizard.effectArtistIndex)] = current;
     else wizard.record.budget = current;
-    const total = budget.calculateBudget(current);
+    updateAsideTotal();
+  }
+
+  function updateAsideTotal() {
+    const total = eventBudget(wizard.record);
     content.querySelector("[data-aside-total-label]").textContent = total.pendingCo2 ? "Subtotal definido" : "Efeitos e técnicos";
     content.querySelector("[data-aside-total]").textContent = amount(total.subtotalCents);
   }
@@ -647,6 +752,9 @@
     const form = document.getElementById("event-editor");
     formError("");
     if (wizard.step === 0 && !readEventFields(form, validate)) return;
+    if (wizard.section && wizard.step === 0 && wizard.record.line.some((item) => !artistFits(wizard.record, item[1], item[2]))) {
+      return formError("Há atrações fora desse horário. Use Editar evento na visão geral para ajustar também o line-up.", form.elements.start);
+    }
     if (wizard.step === 1 && validate) {
       if (!readArtist(form, false)) return;
       if (wizard.record.line.some((item) => !artistFits(wizard.record, item[1], item[2]))) {
@@ -662,6 +770,14 @@
     }
     if (wizard.step === setupStep && !readSetup(form, validate)) return;
     wizard.artistIndex = -1;
+    if (wizard.section && validate) {
+      if (!rooms.hasUnassigned(wizard.record)) return saveRecord();
+      // Keep the draft until reservations affected by a line-up change are reassigned.
+      wizard.step = roomStep;
+      renderEditor();
+      focusHeading();
+      return formError("Revise os camarins que ficaram sem headline antes de salvar o line-up.");
+    }
     wizard.step = next;
     renderEditor();
     focusHeading();
@@ -669,6 +785,7 @@
 
   function saveRooms(record, reservations) {
     if (wizard) {
+      wizard.dirty = true;
       record.rooms = reservations;
       renderEditor();
       return true;
@@ -702,7 +819,7 @@
     records = next;
     storageWarning = "";
     showToast(edit ? "Alterações salvas." : "Evento criado.");
-    location.hash = eventHref(saved);
+    location.hash = wizard.section ? sectionHref(saved, wizard.section) : eventHref(saved);
   }
 
   content.addEventListener("submit", (event) => {
@@ -741,6 +858,7 @@
       wizard.artistIndex = -1;
     }
     if (action === "add-equipment" && !readSetup(form, true, true)) return;
+    if (["add-artist", "remove-artist", "add-equipment"].includes(action)) wizard.dirty = true;
     renderEditor();
     if (action.includes("artist")) document.getElementById("artist")?.focus();
     if (action === "add-equipment") document.getElementById("customEquipment")?.focus();
@@ -771,7 +889,10 @@
     }
     if (event.target.matches("[data-budget-field]")) updateEditorBudget(event.target.form);
     if (event.target.matches("[data-global-budget]")) updateGlobalBudget();
-    if (wizard && event.target.form?.id === "event-editor") formError("");
+    if (wizard && event.target.form?.id === "event-editor") {
+      if (event.target.id !== "effectArtist") wizard.dirty = true;
+      formError("");
+    }
   });
 
   content.addEventListener("change", (event) => {
@@ -806,6 +927,7 @@
     if (laserActive) next.laserActive = laserActive.checked;
     if (laserMachines) next.laserMachines = Number(laserMachines.value) || 1;
     wizard.record.budget = next;
+    updateAsideTotal();
     if (laserMachines) laserMachines.disabled = !next.laserActive;
     document.querySelector('[data-global-laser]')?.toggleAttribute("hidden", !next.laserActive);
     const technicianTotal = document.querySelector('[data-global-technician-total]');

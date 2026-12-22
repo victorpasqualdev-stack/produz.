@@ -82,7 +82,7 @@
     const budget = normalizeBudget(value);
     const co2Cents = budget.co2Machines * (budget.co2UnitCents ?? 0);
     const co2PistaCents = budget.co2PistaMachines * (budget.co2PistaUnitCents ?? 0);
-    const stadiumCents = budget.stadiumActive ? price.stadium + budget.stadiumExtra * price.extraConfetti : 0;
+    const stadiumCents = budget.stadiumActive ? price.stadium : 0;
     const technicianCents = budget.technicians * price.technician;
     const laserCents = budget.laserActive ? budget.laserMachines * price.laser : 0;
 
@@ -223,6 +223,7 @@
       fields[field.dataset.budgetField] = field.type === "checkbox" ? field.checked : field.value;
     }
     fields.co2UnitCents = parseUnitCents(fields.co2UnitCents ?? "");
+    fields.co2PistaUnitCents = parseUnitCents(fields.co2PistaUnitCents ?? "");
     return normalizeBudget(fields);
   }
 
@@ -261,15 +262,17 @@
     if (totalValue.textContent !== nextValue) totalValue.textContent = nextValue;
     root.querySelector("[data-budget-pending]").hidden = !amounts.pendingCo2;
     root.querySelector('[data-budget-field="co2UnitCents"]').setCustomValidity("");
+    root.querySelector('[data-budget-field="co2PistaUnitCents"]').setCustomValidity("");
 
     return budget;
   }
 
   function validateBudgetEditor(root) {
     updateBudgetEditor(root);
-    const unit = root.querySelector('[data-budget-field="co2UnitCents"]');
-    if (unit.value.trim() && parseUnitCents(unit.value) === null) {
-      unit.setCustomValidity("Informe um valor em reais com até duas casas decimais.");
+    for (const unit of root.querySelectorAll('[data-budget-field="co2UnitCents"], [data-budget-field="co2PistaUnitCents"]')) {
+      if (unit.value.trim() && parseUnitCents(unit.value) === null) {
+        unit.setCustomValidity("Informe um valor em reais com até duas casas decimais.");
+      }
     }
     const fields = root.querySelectorAll("[data-budget-field]");
     return Array.from(fields).every((field) => field.reportValidity());
@@ -295,10 +298,10 @@
     }
     if (budget.stadiumActive) {
       rows.push(summaryLine("Stadium Shot",
-        `${money(price.stadium)} fixos · ${4 + budget.stadiumExtra} momentos`,
+        `${money(price.stadium)} fixos · 4 momentos`,
         money(amounts.stadiumCents)));
     }
-    if (budget.stadiumExtra > 0 && !budget.stadiumActive) {
+    if (budget.stadiumExtra > 0) {
       rows.push(summaryLine("Momentos extras de papel picado",
         `${budget.stadiumExtra} × ${money(price.extraConfetti)}`, money(amounts.extraConfettiCents)));
     }
