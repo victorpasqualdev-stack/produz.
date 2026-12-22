@@ -16,7 +16,7 @@
   const effectsScheduleStatus = document.getElementById("effectsScheduleStatus");
   const locations = ["P12 Jurerê", "Milk Club"];
   const eventAreas = ["Piscina", "Palco"];
-  const producers = ["Camila Spuldaro", "Victor Pasqual", "Camila Spuldaro & Victor Pasqual"];
+  const producers = ["Victor Pasqual", "Camila Spuldaro", "Camila Spuldaro & Victor Pasqual"];
   const statuses = ["Em planejamento", "Em produção", "Finalizado"];
   const steps = ["Evento", "Line-up", "Camarins", "Efeitos e técnicos", "Setup", "Revisão"];
   const roomStep = steps.indexOf("Camarins");
