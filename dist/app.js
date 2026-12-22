@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const storageKey = "produz-events";
+  const cloud = window.ProduzCloud;
   const budget = window.ProduzBudget;
   const content = document.getElementById("content");
   const toast = document.getElementById("toast");
@@ -38,11 +38,9 @@
     { slug: "setup", label: "Setup", step: setupStep, icon: "M5 3v4m0 4v10M3 7h4v4H3zM12 3v11m0 4v3m-2-7h4v4h-4zM19 3v6m0 4v8m-2-12h4v4h-4z" },
     { slug: "comunicacao", label: "Comunicação", icon: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2ZM8 9h8m-8 4h5" },
   ];
-  const equipmentOptions = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "RMX-IGNITE", "DJM-900nxs2"];
+  const setupBudget = window.ProduzSetup;
   const houseEquipment = ["CDJ 3000", "DJM-A9", "DJM-900nxs2"];
-  const workDjEquipment = ["CDJ 3000", "DJM-A9", "DJM-V10", "RMX-1000", "CDJ 3000x", "RMX-IGNITE", "Tocadiscos"];
-  const workDjPrices = { "CDJ 3000": 600, "DJM-A9": 600, "DJM-V10": 600, "RMX-1000": 300, "CDJ 3000x": 800, "RMX-IGNITE": 400, "Tocadiscos": 300 };
-  const cotempoName = "KIT PADRÃO COTEMPO";
+  const cotempoName = setupBudget.kitName;
   const monthNames = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
   const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
   const dateFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -52,28 +50,37 @@
   let eventScope = "";
   let wizard = null;
   let activeSection = sections[0];
-  let storageWarning = "";
-  let pendingDeleteId = "";
-  let cloudSyncing = false;
+  let pendingDelete = null;
+  let connection = null;
+  let records = [];
   const rooms = window.ProduzRooms({
-    content, escapeHTML, orderedLine, timelinePosition, timeInMinutes, formatTimeInput, saveRooms,
+    content, escapeHTML, orderedLine, timelinePosition, timeInMinutes, formatTimeInput, saveRooms, writeError,
     getRecord: (id) => wizard?.record || records.find((record) => record.id === id),
     editLine: (record) => {
       if (wizard) moveStep(1, false);
       else location.hash = eventHref(record, true) + "/line-up";
     },
   });
-  let records = loadRecords();
-  function showLogin() {
-    authScreen.hidden = false;
-    appShell.hidden = true;
-    mobileNav.hidden = true;
-  }
-
-  function showApp() {
-    authScreen.hidden = true;
-    appShell.hidden = false;
-    mobileNav.hidden = false;
+  function changeSession(userId) {
+    if (userId && connection?.userId === userId) return;
+    connection?.unsubscribe();
+    connection = null;
+    records = [];
+    wizard = pendingDelete = null;
+    query = eventScope = locationFilter = "";
+    document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
+    renderSections(null);
+    content.replaceChildren();
+    confirmModal.hidden = toast.hidden = true;
+    authScreen.hidden = Boolean(userId);
+    appShell.hidden = mobileNav.hidden = !userId;
+    if (!userId) {
+      document.title = "Entrar — Produz";
+      return;
+    }
+    content.innerHTML = '<p class="muted" role="status">Carregando agenda…</p>';
+    connection = { userId, loaded: false, version: 0, unsubscribe: cloud.subscribe(syncFromCloud) };
+    syncFromCloud();
   }
 
   loginForm.addEventListener("submit", async (event) => {
@@ -90,11 +97,12 @@
     button.disabled = true;
     button.textContent = "Entrando...";
     try {
-      await window.ProduzCloud.signIn(email, password);
-      showApp();
-      renderRoute(false);
+      await cloud.signIn(email, password);
+      loginForm.reset();
     } catch (error) {
-      loginError.textContent = error.message || "Não foi possível entrar.";
+      loginError.textContent = error.status === 400
+        ? "Confira o e-mail e a senha."
+        : "Não foi possível entrar. Tente novamente.";
       loginError.hidden = false;
     } finally {
       button.disabled = false;
@@ -103,47 +111,69 @@
   });
 
   document.addEventListener("click", async (event) => {
-    if (!event.target.closest("[data-auth-action=logout]")) return;
-    await window.ProduzCloud.signOut();
-    location.hash = "#eventos";
-    showLogin();
+    if (!event.target.closest("[data-auth-action=logout]") || connection?.writing) return;
+    try {
+      await cloud.signOut();
+      location.hash = "#eventos";
+    } catch {
+      showToast("Não foi possível sair da conta. Tente novamente.");
+    }
   });
 
-  if (window.ProduzCloud?.isAuthenticated()) {
-    showApp();
-  } else {
-    showLogin();
-  }
-
-  async function syncFromCloud(showMessage = false) {
-    if (!window.ProduzCloud?.isAuthenticated() || cloudSyncing) return;
-    cloudSyncing = true;
-    try {
-      const remote = await window.ProduzCloud.pull();
-      if (!remote.length) {
-        await Promise.all(records.map((record) => window.ProduzCloud.save(record)));
-      } else {
-        records = remote.map(normalizeRecord);
-        localStorage.setItem(storageKey, JSON.stringify(records));
-        renderRoute(false);
-        if (showMessage) showToast("Eventos sincronizados com o Supabase.");
-      }
-    } catch (error) {
-      console.error("Falha ao atualizar eventos do Supabase", error);
-      storageWarning = "Não foi possível sincronizar com o banco. Os dados locais continuam disponíveis.";
-      showToast("Leitura Supabase: " + (error.message || "erro desconhecido"));
-    } finally {
-      cloudSyncing = false;
+  function refreshView() {
+    if (!connection?.loaded || wizard) return;
+    if (document.querySelector("dialog[open]") || !confirmModal.hidden) {
+      connection.deferred = true;
+      return;
+    }
+    connection.deferred = false;
+    const search = document.activeElement?.id === "event-search" && document.activeElement;
+    renderRoute(false);
+    if (search) {
+      const input = document.getElementById("event-search");
+      input?.focus({ preventScroll: true });
+      input?.setSelectionRange(search.selectionStart, search.selectionEnd);
     }
   }
-  if (window.ProduzCloud?.isAuthenticated()) {
-    syncFromCloud(true);
-    window.addEventListener("focus", () => syncFromCloud());
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") syncFromCloud();
-    });
-    window.setInterval(() => syncFromCloud(), 30000);
+
+  async function syncFromCloud() {
+    const session = connection;
+    if (!session) return;
+    if (session.reading || session.writing) {
+      session.again = true;
+      return;
+    }
+    const version = session.version;
+    session.reading = true;
+    session.again = false;
+    try {
+      const remote = await cloud.pull();
+      if (session !== connection || version !== session.version) return;
+      const next = remote.filter(item => !item.demo && !/^d[12]$/.test(item.id)).map(normalizeRecord);
+      if (session.loaded && JSON.stringify(records) === JSON.stringify(next)) return;
+      records = next;
+      session.loaded = true;
+      refreshView();
+    } catch {
+      if (session === connection && !session.loaded) {
+        content.innerHTML = '<section class="empty"><h2>Não foi possível carregar a agenda.</h2>' +
+          '<button class="button secondary" type="button" data-action="retry">Tentar novamente</button></section>';
+      }
+    } finally {
+      session.reading = false;
+      if (session === connection && session.again && !session.writing) syncFromCloud();
+    }
   }
+
+  document.addEventListener("close", () => {
+    if (connection?.deferred) refreshView();
+  }, true);
+  window.addEventListener("focus", syncFromCloud);
+  window.addEventListener("online", syncFromCloud);
+  window.addEventListener("pageshow", syncFromCloud);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") syncFromCloud();
+  });
 
   function newId() {
     return window.crypto?.randomUUID?.() || Date.now() + "-" + Math.random().toString(36).slice(2);
@@ -223,6 +253,8 @@
       [String(item[0]), String(item[1]), String(item[2]), item[3] === true, String(item[4] || newId())]) : [];
     return {
       id: String(record.id || ""),
+      dbId: record.dbId,
+      revision: record.revision,
       name: String(record.name || ""),
       date: isoDate(record.date) || String(record.date || ""),
       start: String(record.start || ""),
@@ -244,22 +276,6 @@
       cotempoAreas: eventAreas.filter((area) => Array.isArray(record.cotempoAreas) && record.cotempoAreas.includes(area)),
       demo: record.demo === true || /^d[12]$/.test(String(record.id)),
     };
-  }
-
-  function loadRecords() {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw === null) return [];
-      const saved = JSON.parse(raw);
-      if (!Array.isArray(saved)) throw new Error("Formato inesperado");
-      const clean = saved.filter((item) => item && typeof item === "object" && item.id &&
-        item.demo !== true && !/^d[12]$/.test(String(item.id))).map(normalizeRecord);
-      if (clean.length !== saved.length) localStorage.setItem(storageKey, JSON.stringify(clean));
-      return clean;
-    } catch {
-      storageWarning = "Não foi possível ler os eventos salvos neste navegador.";
-      return [];
-    }
   }
 
   function blankRecord() {
@@ -338,7 +354,7 @@
     if (sectionsDialog.open) sectionsDialog.close();
     if (leaveSection.open) leaveSection.close();
     confirmModal.hidden = true;
-    pendingDeleteId = "";
+    pendingDelete = null;
     const hash = location.hash.slice(1);
     const match = hash.match(/^evento\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?$/);
     let record;
@@ -442,9 +458,14 @@
     return rows.join("\n");
   }
 
-  function openEffectsSchedule(record) {
+  function openProductionMessage(record, rider) {
     if (!record) return;
-    effectsScheduleText.value = effectsScheduleTextFor(record);
+    const title = rider ? "Rider de setup" : "Cronograma de efeitos";
+    document.getElementById("effectsScheduleTitle").textContent = title;
+    document.getElementById("copyEffectsSchedule").textContent = rider ? "Copiar rider" : "Copiar cronograma";
+    document.getElementById("closeEffectsSchedule").setAttribute("aria-label", rider ? "Fechar rider" : "Fechar cronograma");
+    effectsScheduleText.setAttribute("aria-label", title);
+    effectsScheduleText.value = rider ? setupBudget.rider(record, amount) : effectsScheduleTextFor(record);
     effectsScheduleStatus.textContent = "";
     effectsScheduleDialog.showModal();
     effectsScheduleText.scrollTop = 0;
@@ -465,7 +486,7 @@
         return;
       }
     }
-    effectsScheduleStatus.textContent = "Cronograma copiado!";
+    effectsScheduleStatus.textContent = "Mensagem copiada!";
   });
 
   function effectsScheduleButton() {
@@ -510,8 +531,7 @@
       dashboardMetric("Próximos eventos", actual.filter((record) => upcoming(record, today)).length, "◷"),
       dashboardMetric("Em produção", actual.filter((record) => record.status === statuses[1]).length, "◉"),
       '</div>',
-      missingRecord ? '<p class="notice">Este evento não está salvo neste navegador.</p>' : '',
-      '',
+      missingRecord ? '<p class="notice">Este evento não está mais disponível.</p>' : '',
       '<section aria-labelledby="agenda-heading"><div class="section-bar"><div class="section-copy">',
       '<h2 id="agenda-heading">Minha agenda</h2><p id="event-count" class="muted" aria-live="polite"></p></div>',
       '<div class="filters"><input class="search-field" type="search" id="event-search" aria-label="Buscar eventos" placeholder="Buscar evento…" value="' + escapeHTML(query) + '">',
@@ -547,13 +567,15 @@
 
   function eventCard(record) {
     const total = eventBudget(record);
+    const setup = setupBudget.summarize(record.setup);
     return '<a class="event-card" href="' + eventHref(record) + '">' +
       '<div class="event-card-top"><span class="event-date">' + escapeHTML(displayDate(record.date)) +
       '</span>' + statusBadge(record) + '</div><h3>' + escapeHTML(record.name) + '</h3>' +
       '<div class="event-meta"><span>' + escapeHTML(record.place) + '</span><span>' + timeRange(record.start, record.end) +
       '</span></div><div class="event-card-foot"><span>' +
       (record.demo ? "Evento de exemplo" : record.line.length + (record.line.length === 1 ? " atração" : " atrações")) +
-      '</span><strong>' + (total.pendingCo2 ? "Subtotal " : "") + amount(total.subtotalCents) + '</strong></div></a>';
+      '</span><strong title="Efeitos, técnicos e WorkDJ">' + (total.pendingCo2 || setup.pending ? "Subtotal " : "") +
+      amount(total.subtotalCents + setup.totalCents) + '</strong></div></a>';
   }
 
   function panel(title, body, extra = "") {
@@ -608,14 +630,33 @@
         : '') + '</li>').join("") + '</ul>';
   }
 
-  function equipmentList(record) {
+  function riderButton() {
+    return '<button class="button secondary" type="button" data-action="setup-rider" aria-haspopup="dialog">Gerar rider</button>';
+  }
+
+  function rentalTotal(summary) {
+    return '<div class="budget-total rental-total"><div class="budget-total-row" aria-live="polite" aria-atomic="true"><span>' +
+      (summary.pending ? 'Subtotal' : 'Total') + ' WorkDJ</span><strong data-rental-total>' + amount(summary.totalCents) +
+      '</strong></div></div>';
+  }
+
+  function setupPanel(record) {
+    if (!record.setup.length && !record.cotempoAreas.length) return panel("Setup", '<p class="muted">Nenhum equipamento cadastrado.</p>');
+    const summary = setupBudget.summarize(record.setup);
+    const rentals = summary.rentals.length
+      ? '<section class="setup-module rental-module"><div class="panel-heading"><h3>WorkDJ</h3><span class="badge headline-badge">A locar</span></div>' +
+        '<ul class="item-list">' + summary.rentals.map(({name, quantity, unitCents, subtotalCents}) =>
+          '<li class="item-row"><div class="item-main"><strong>' + quantity + ' × ' + escapeHTML(name) + '</strong>' +
+          (unitCents == null ? '' : '<small>' + amount(unitCents) + ' por unidade</small>') +
+          '</div><span class="budget-line-price">' + (subtotalCents == null ? 'A definir' : amount(subtotalCents)) + '</span></li>'
+        ).join("") + '</ul>' + rentalTotal(summary) + '</section>' : '';
+    const house = summary.house.length
+      ? '<section class="setup-module"><div class="panel-heading"><h3>Equipamento da Casa</h3></div><ul class="item-list">' +
+        summary.house.map(({name, quantity}) => '<li class="item-row">' + quantity + ' × ' + escapeHTML(name) + '</li>').join("") +
+        '</ul></section>' : '';
     const kit = record.cotempoAreas.length
-      ? '<li class="item-row"><div class="item-main"><strong>' + cotempoName + '</strong><small>' +
-        record.cotempoAreas.join(" + ") + '</small></div></li>' : '';
-    if (!record.setup.length && !kit) return '<p class="muted">Nenhum equipamento cadastrado.</p>';
-    return '<ul class="item-list">' + record.setup.map(({name, quantity, source}) =>
-      '<li class="item-row"><div class="item-main"><strong>' + escapeHTML(name) + '</strong><small>' + escapeHTML(source || '') + '</small></div><span>' +
-      quantity + '×</span></li>').join("") + kit + '</ul>';
+      ? '<section class="setup-module"><h3>' + cotempoName + '</h3><p class="muted">' + record.cotempoAreas.join(" + ") + '</p></section>' : '';
+    return panel("Setup", rentals + house + kit, riderButton());
   }
 
   function otherEffects(record) {
@@ -652,7 +693,7 @@
       case "efeitos": return panel("Efeitos por atração", '<div class="panel-actions">' + effectsScheduleButton() + '</div>' + effectsSummary(record) +
         '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' +
         budget.renderBudgetSummary(record.budget, { hideTotal: true }) + '</div>' + otherEffects(record) + consolidatedEffects(record));
-      case "setup": return panel("Setup", equipmentList(record));
+      case "setup": return setupPanel(record);
       case "comunicacao": return panel("Comunicação", '<div class="contact-actions">' + contacts(record) + '</div>');
     }
   }
@@ -734,28 +775,65 @@
   }
 
   function equipmentFields(record) {
-    const module = (title, source, names, offset) => '<section class="setup-module"><div class="panel-heading"><h3>' + title + '</h3><span class="muted">' + (source === "WorkDJ" ? "Locação" : "Disponível") + '</span></div><div class="equipment-grid">' + names.map((name, index) => {
-      const current = record.setup.find((item) => item.name === name && item.source === source);
-      const price = source === "WorkDJ" && workDjPrices[name] ? ' <span class="muted">(' + currency.format(workDjPrices[name]) + ')</span>' : '';
-      return '<div class="field"><label for="equipment-' + (offset + index) + '">' + escapeHTML(name) + price +
-        '</label><input id="equipment-' + (offset + index) + '" data-equipment="' + escapeHTML(name) + '" data-source="' + source +
-        '" type="number" inputmode="numeric" min="0" max="999" step="1" value="' + (current?.quantity || '') + '"></div>';
-    }).join("") + '</div></section>';
-    return '<p class="muted setup-intro">Selecione itens da casa, da WorkDJ ou combine os dois módulos.</p>' +
-      module("Equipamento da Casa", "Equipamento da Casa", houseEquipment, 0) + module("WorkDJ", "WorkDJ", workDjEquipment, 10) +
+    const summary = setupBudget.summarize(record.setup);
+    const fields = (source, names) => {
+      const isRental = source === "WorkDJ";
+      const selected = record.setup.filter((item) => item.source === source);
+      const options = new Set([...names, ...selected.map((item) => item.name)]);
+      return Array.from(options, (name, index) => {
+        const id = (isRental ? "rental-" : "house-") + index;
+        const quantity = selected.find((item) => item.name === name)?.quantity || 0;
+        const input = '<input id="' + id + '" data-equipment="' + escapeHTML(name) + '" data-source="' + source +
+          '" type="number" inputmode="numeric" min="0" max="999" step="1" value="' + (quantity || '') + '">';
+        const label = '<label for="' + id + '"><span class="sr-only">Quantidade de </span>' + escapeHTML(name) +
+          '<span class="sr-only"> · ' + source + '</span>';
+        if (!isRental) return '<div class="field">' + label + '</label>' + input + '</div>';
+        const line = setupBudget.rental(name, quantity);
+        return '<div class="rental-field' + (quantity ? ' selected' : '') + '">' + label +
+          '<span class="budget-note">' + (line.unitCents == null ? 'A definir' : amount(line.unitCents) + ' por unidade') + '</span></label>' +
+          input + '<span class="budget-line-price" data-rental-subtotal>' + rentalSubtotal(line) + '</span></div>';
+      }).join("");
+    };
+    return '<p class="muted setup-intro">Combine itens da casa com locações da WorkDJ. Só os itens da WorkDJ entram no total.</p>' +
+      '<section class="setup-module"><div class="panel-heading"><h3>Equipamento da Casa</h3></div>' +
+      '<div class="equipment-grid">' + fields("Equipamento da Casa", houseEquipment) + '</div></section>' +
+      '<section class="setup-module rental-module"><div class="panel-heading"><h3>WorkDJ</h3><span class="badge headline-badge">A locar</span></div>' +
+      fields("WorkDJ", setupBudget.names) + rentalTotal(summary) + '</section>' +
       cotempoFields(record) + '<div class="field-grid">' +
-      inputField("Outro equipamento", "customEquipment", "", 'maxlength="70" placeholder="Nome do equipamento"') +
+      inputField("Outro equipamento da casa", "customEquipment", "", 'maxlength="70" placeholder="Nome do equipamento"') +
       inputField("Quantidade", "customQuantity", "", 'type="number" inputmode="numeric" min="1" max="999" step="1" placeholder="1"') +
-      '</div><div class="actions"><button class="button secondary" type="button" data-action="add-equipment">Adicionar equipamento</button></div>';
+      '</div><div class="actions"><button class="button secondary" type="button" data-action="add-equipment">Adicionar equipamento</button>' +
+      riderButton() + '</div>';
+  }
+
+  function rentalSubtotal(line) {
+    if (!line.quantity) return '—';
+    return line.subtotalCents == null ? 'A definir' : amount(line.subtotalCents);
+  }
+
+  function updateRentals(form) {
+    const items = [];
+    for (const input of form.querySelectorAll('[data-source="WorkDJ"]')) {
+      const quantity = input.validity.valid ? Number(input.value) : 0;
+      const name = input.dataset.equipment;
+      const row = input.closest(".rental-field");
+      row.classList.toggle("selected", quantity > 0);
+      row.querySelector("[data-rental-subtotal]").textContent = rentalSubtotal(setupBudget.rental(name, quantity));
+      if (quantity > 0) items.push({ name, quantity, source: "WorkDJ" });
+    }
+    const { totalCents, pending } = setupBudget.summarize(items);
+    form.querySelector(".rental-total span").textContent = pending ? "Subtotal WorkDJ" : "Total WorkDJ";
+    for (const target of content.querySelectorAll("[data-rental-total]")) target.textContent = amount(totalCents);
   }
 
   function reviewFields(record) {
     return panel("Informações do evento", overview(record) + infoList([
+      ["Evento", escapeHTML(record.name)],
       ["Grupo do WhatsApp", groupUrl(record.group) ? "Link cadastrado" : "Não informado"],
     ])) + panel("Line-up", lineList(record)) +
       panel("Camarins", rooms.render(record)) +
       panel("Efeitos por atração", '<div class="panel-actions">' + effectsScheduleButton() + '</div>' + effectsSummary(record) + '<div class="effect-artist-summary"><h3>Gastos gerais de operação</h3>' + budget.renderBudgetSummary(record.budget, {hideTotal: true}) + '</div>' + consolidatedEffects(record)) +
-      panel("Setup", equipmentList(record));
+      setupPanel(record);
   }
 
   function effectsSummary(record) {
@@ -861,7 +939,8 @@
         ["Camarins", record.rooms.length],
         ['<span data-aside-total-label>' + (total.pendingCo2 ? "Subtotal definido" : "Efeitos e técnicos") + '</span>',
           '<strong data-aside-total>' + amount(total.subtotalCents) + '</strong>'],
-      ]) + '<p class="field-note">Os eventos ficam salvos neste navegador.</p>') + '</aside></div>',
+        ["Locação WorkDJ", '<strong data-rental-total>' + amount(setupBudget.summarize(record.setup).totalCents) + '</strong>'],
+      ])) + '</aside></div>',
     ].join("");
   }
 
@@ -880,8 +959,12 @@
     record.date = dateFromInput(record.date);
     record.eventAreas = Array.from(form.querySelectorAll('input[name="eventAreas"]:checked')).map((field) => field.value);
     if (!validate) return true;
-    const required = keys.find((key) => form.elements[key].required && !record[key]);
-    if (required || !record.date) return formError("Informe a data completa no formato DD/MM/AAAA.", form.elements.date);
+    if (!record.name) return formError("Informe o nome do evento.", form.elements.name);
+    const date = new Date(record.date + "T00:00:00Z");
+    if (!record.date || !Number.isFinite(date.getTime()) || date.getUTCFullYear() < 1 ||
+        date.toISOString().slice(0, 10) !== record.date) {
+      return formError("Informe uma data válida no formato DD/MM/AAAA.", form.elements.date);
+    }
     if (!record.eventAreas.length) return formError("Selecione Piscina, Palco ou os dois.", form.querySelector('input[name="eventAreas"]'));
     if (![record.start, record.end].every((time) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time))) return formError("Informe os horários no formato HH:MM.", form.elements.start);
     if (record.end === record.start) return formError("Informe um horário de fim diferente do início.", form.elements.end);
@@ -914,7 +997,7 @@
     return true;
   }
 
-  function readSetup(form, validate, addCustom = false) {
+  function setupFromForm(form, validate, addCustom = false) {
     const fields = Array.from(form.querySelectorAll("[data-equipment]"));
     if (validate && fields.some((field) => !field.reportValidity())) return false;
     const useKit = form.elements.cotempoEnabled.checked;
@@ -932,9 +1015,14 @@
       if (!customQuantity.reportValidity()) return false;
       setup.push({ name: customName.value.trim(), source: "Equipamento da Casa", quantity: Number(customQuantity.value || 1) });
     }
-    wizard.record.setup = normalizeEquipment(setup);
-    wizard.cotempoEnabled = useKit;
-    wizard.record.cotempoAreas = areas;
+    return { setup: normalizeEquipment(setup), cotempoAreas: areas };
+  }
+
+  function readSetup(form, validate, addCustom = false) {
+    const values = setupFromForm(form, validate, addCustom);
+    if (!values) return false;
+    Object.assign(wizard.record, values);
+    wizard.cotempoEnabled = form.elements.cotempoEnabled.checked;
     return true;
   }
 
@@ -986,53 +1074,79 @@
     focusHeading();
   }
 
-  function saveRooms(record, reservations) {
+  function writeError(error) {
+    if (error.message === "conflict" || error.code === "23505") {
+      return "O evento já mudou ou foi excluído. Volte à agenda e confira a versão atual antes de editar.";
+    }
+    return "Não foi possível confirmar a alteração. Confira a conexão e tente novamente.";
+  }
+
+  async function writeChange(record, remove = false) {
+    const session = connection;
+    if (!session?.loaded || session.writing) return null;
+    session.writing = true;
+    session.version++; // Discard reads started before this mutation.
+    const controls = document.querySelectorAll("#event-editor, #roomForm, #confirmModal, [data-room-event]");
+    const button = document.querySelector(remove ? '[data-modal-action="confirm"]' :
+      '#roomDialog[open] [type="submit"], .room-delete:not([hidden]) [data-room-action="confirm"], #event-editor [type="submit"]');
+    const label = button?.textContent;
+    if (button) button.textContent = remove ? "Excluindo…" : "Salvando…";
+    for (const element of controls) {
+      element.setAttribute("aria-busy", "true");
+      element.inert = true;
+    }
+    try {
+      const result = remove ? await cloud.remove(record) : await cloud.save(record);
+      if (session !== connection) return null;
+      const confirmed = normalizeRecord(result);
+      const index = records.findIndex(item => item.dbId === confirmed.dbId);
+      if (remove) records = records.filter(item => item.dbId !== confirmed.dbId);
+      else if (index < 0) records.push(confirmed);
+      else records[index] = confirmed;
+      return confirmed;
+    } finally {
+      if (button) button.textContent = label;
+      for (const element of controls) {
+        element.inert = false;
+        element.removeAttribute("aria-busy");
+      }
+      session.writing = false;
+      if (session === connection) syncFromCloud();
+    }
+  }
+
+  async function saveRooms(record, reservations) {
     if (wizard) {
       wizard.dirty = true;
       record.rooms = reservations;
       renderEditor();
       return true;
     }
-    const updated = { ...record, rooms: reservations };
-    const next = records.map((item) => item.id === record.id ? updated : item);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
-    } catch {
-      showToast("Não foi possível salvar os camarins neste navegador.");
-      return false;
-    }
-    records = next;
-    window.ProduzCloud?.save(updated).catch(() => { storageWarning = "Evento salvo localmente, mas não sincronizado com o banco."; });
-    renderDetails(updated);
-    showToast("Camarins atualizados.");
+    const path = location.hash;
+    const updated = await writeChange({ ...record, rooms: reservations });
+    if (!updated) return false;
+    if (location.hash === path) renderDetails(updated);
+    else refreshView();
     return true;
   }
 
-  function saveRecord() {
-    const record = wizard.record;
-    const edit = Boolean(record.id);
-    const saved = normalizeRecord({
-      ...record, id: record.id || ("e-" + newId()),
-    });
-    const next = edit ? records.map((item) => item.id === saved.id ? saved : item) : [saved, ...records];
+  async function saveRecord() {
+    const editor = wizard;
+    const record = editor.record;
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
-    } catch {
-      return formError("O navegador não conseguiu salvar o evento. Libere o armazenamento local e tente novamente.");
+      if (!record.id) editor.newId ??= "e-" + crypto.randomUUID();
+      const saved = await writeChange(normalizeRecord({ ...record, id: record.id || editor.newId }));
+      if (!saved) return;
+      if (wizard !== editor) return refreshView();
+      wizard.dirty = false;
+      location.hash = editor.section ? sectionHref(saved, editor.section) : eventHref(saved);
+    } catch (error) {
+      if (wizard !== editor) return;
+      // These sections have already added typed items to the draft. A retry
+      // must not append the same attraction or custom equipment again.
+      if (editor.section && (editor.step === 1 || editor.step === setupStep)) renderEditor();
+      formError(writeError(error));
     }
-    records = next;
-    storageWarning = "";
-    // Mantém os eventos sincronizados entre celular e computador.
-    // A cópia local continua sendo salva primeiro para não perder trabalho
-    // quando estiver temporariamente sem internet.
-    window.ProduzCloud?.save(saved).catch((error) => {
-      console.error("Falha ao sincronizar evento com o Supabase", error);
-      storageWarning = "Evento salvo neste dispositivo, mas não sincronizado com o banco.";
-      showToast("Supabase: " + (error.message || "não foi possível salvar"));
-      renderRoute(false);
-    });
-    showToast(edit ? "Alterações salvas." : "Evento criado.");
-    location.hash = wizard.section ? sectionHref(saved, wizard.section) : eventHref(saved);
   }
 
   content.addEventListener("submit", (event) => {
@@ -1045,13 +1159,24 @@
   content.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
-    if (button.dataset.action === "effects-schedule") {
+    if (button.dataset.action === "retry") return syncFromCloud();
+    const rider = button.dataset.action === "setup-rider";
+    if (rider || button.dataset.action === "effects-schedule") {
       const id = location.hash.match(/^#evento\/([^/]+)/)?.[1];
-      openEffectsSchedule(wizard?.record || records.find((record) => encodeURIComponent(record.id) === id));
+      let record = wizard?.record || records.find((item) => encodeURIComponent(item.id) === id);
+      if (rider && wizard?.step === setupStep) {
+        formError("");
+        const values = setupFromForm(button.form, true);
+        if (!values) return;
+        if (!values.setup.length && !values.cotempoAreas.length) return formError("Selecione um equipamento ou o kit para gerar o rider.");
+        record = { ...record, ...values };
+      }
+      openProductionMessage(record, rider);
       return;
     }
     if (button.dataset.action === "delete-event") {
-      pendingDeleteId = button.dataset.id;
+      pendingDelete = records.find(item => item.id === button.dataset.id);
+      document.getElementById("deleteError").hidden = true;
       confirmModal.hidden = false;
       return;
     }
@@ -1082,27 +1207,27 @@
     if (action === "add-equipment") document.getElementById("customEquipment")?.focus();
   });
 
-  confirmModal.addEventListener("click", (event) => {
+  confirmModal.addEventListener("click", async (event) => {
     const action = event.target.closest("[data-modal-action]")?.dataset.modalAction;
+    if (connection?.writing) return;
     if (action === "cancel") {
       confirmModal.hidden = true;
-      pendingDeleteId = "";
+      pendingDelete = null;
+      if (connection?.deferred) refreshView();
     }
-    if (action === "confirm" && pendingDeleteId) {
+    if (action !== "confirm" || !pendingDelete) return;
+    const record = pendingDelete;
+    try {
+      const deleted = await writeChange(record, true);
+      if (!deleted) return;
+      if (record !== pendingDelete) return refreshView();
       confirmModal.hidden = true;
-      const id = pendingDeleteId;
-      pendingDeleteId = "";
-      const finishDelete = () => {
-        records = records.filter((item) => item.id !== id);
-        localStorage.setItem(storageKey, JSON.stringify(records));
-        showToast("Evento excluído.");
-        location.hash = "#eventos";
-      };
-      if (window.ProduzCloud?.isAuthenticated()) {
-        window.ProduzCloud.remove(id).then(finishDelete).catch((error) => {
-          showToast("Não foi possível excluir do banco: " + (error.message || "tente novamente"));
-        });
-      } else finishDelete();
+      pendingDelete = null;
+      location.hash = "#eventos";
+    } catch (error) {
+      const feedback = document.getElementById("deleteError");
+      feedback.textContent = writeError(error);
+      feedback.hidden = false;
     }
   });
 
@@ -1114,6 +1239,7 @@
       renderEventList();
     }
     if (event.target.matches("[data-budget-field]")) updateEditorBudget(event.target.form);
+    if (event.target.matches('[data-source="WorkDJ"]')) updateRentals(event.target.form);
     if (event.target.matches("[data-global-budget]")) updateGlobalBudget();
     if (wizard && event.target.form?.id === "event-editor") {
       if (event.target.id !== "effectArtist") wizard.dirty = true;
@@ -1168,7 +1294,7 @@
   }
 
   window.addEventListener("hashchange", () => {
-    if (window.ProduzCloud?.isAuthenticated()) renderRoute();
+    if (connection?.loaded) renderRoute();
   });
-  if (window.ProduzCloud?.isAuthenticated()) renderRoute(false);
+  cloud.onSession(changeSession);
 })();

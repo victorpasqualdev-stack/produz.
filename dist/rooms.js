@@ -55,7 +55,7 @@
       .sort((a, b) => (order.get(a.room.artistId) ?? -1) - (order.get(b.room.artistId) ?? -1));
   }
 
-  window.ProduzRooms = function ({ content, escapeHTML, orderedLine, timelinePosition, timeInMinutes, formatTimeInput, getRecord, saveRooms, editLine }) {
+  window.ProduzRooms = function ({ content, escapeHTML, orderedLine, timelinePosition, timeInMinutes, formatTimeInput, getRecord, saveRooms, writeError, editLine }) {
     const dialog = document.getElementById("roomDialog");
     const form = document.getElementById("roomForm");
     const fields = form.elements;
@@ -266,7 +266,7 @@
     form.addEventListener("click", (event) => {
       if (event.target.closest("[data-close-room]")) dialog.close();
     });
-    form.addEventListener("submit", (event) => {
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (!editing || !dialog.open) return;
       const { record, index } = editing;
@@ -284,12 +284,16 @@
         observation: fields.roomObservation.value.trim(),
         kitchenTime: fields.kitchenTime.value, deliveryTime: deliveryTime(artist[1]),
       };
-      if (!saveRooms(record, rooms)) return invalid("Não foi possível salvar o camarim. Verifique o espaço no navegador.");
+      try {
+        if (!await saveRooms(record, rooms)) return;
+      } catch (error) {
+        return invalid(writeError(error));
+      }
       dialog.close();
       content.querySelector('[data-room-index="' + index + '"] [data-room-action="edit"]')?.focus({ preventScroll: true });
     });
 
-    content.addEventListener("click", (event) => {
+    content.addEventListener("click", async (event) => {
       const button = event.target.closest("[data-room-action]");
       if (!button) return;
       const record = getRecord(button.closest("[data-room-event]").dataset.roomEvent);
@@ -302,8 +306,15 @@
       const index = Number(article.dataset.roomIndex);
       if (action === "edit") return open(record, index);
       if (action === "confirm") {
-        if (saveRooms(record, record.rooms.filter((_, i) => i !== index))) {
-          content.querySelector('.room-toolbar [data-room-action="add"], .room-toolbar [data-room-action="line"]')?.focus({ preventScroll: true });
+        try {
+          if (await saveRooms(record, record.rooms.filter((_, i) => i !== index))) {
+            content.querySelector('.room-toolbar [data-room-action="add"], .room-toolbar [data-room-action="line"]')?.focus({ preventScroll: true });
+          }
+        } catch (error) {
+          const alert = article.querySelector(".room-delete [role=alert]") || document.createElement("p");
+          alert.setAttribute("role", "alert");
+          alert.textContent = writeError(error);
+          article.querySelector(".room-delete").append(alert);
         }
         return;
       }

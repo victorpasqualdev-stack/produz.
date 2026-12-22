@@ -1,0 +1,2 @@
+# Official @supabase/supabase-js 2.121.0 UMD build. Preserve literal whitespace.
+dist/vendor/supabase.js -diff -text linguist-vendored

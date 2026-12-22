@@ -3,14 +3,25 @@
 
   const url = "https://hglpywjyfxdimynriajy.supabase.co";
   const key = "sb_publishable_Nih8t1y7ZHsI2FR6aFqN9Q_HKSSqt_r";
-  const endpoint = url + "/rest/v1/events";
-  const authEndpoint = url + "/auth/v1";
-  const headers = {
-    apikey: key,
-    Authorization: "Bearer " + key,
-    "Content-Type": "application/json",
-  };
-
+  const client = window.supabase.createClient(url, key, {
+    auth: {
+      storageKey: "produz-supabase-session",
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+    },
+    global: {
+      fetch(input, init) {
+        // An expired session must never turn an event request into anonymous access.
+        if (String(input).startsWith(url + "/rest/v1/")) {
+          const token = new Headers(init.headers).get("Authorization");
+          if (!token || token === "Bearer " + key) throw new Error("Session required");
+          return fetch(input, { ...init, cache: "no-store" });
+        }
+        return fetch(input, init);
+      },
+    },
+  });
   function rowFor(record) {
     return {
       name: record.name || "Evento sem nome",
@@ -26,61 +37,103 @@
     };
   }
 
-  async function request(path, options = {}) {
-    const session = JSON.parse(localStorage.getItem("produz-supabase-session") || "null");
-    const response = await fetch(endpoint + path, {
-      ...options,
-      headers: { ...headers, ...(session?.access_token ? { Authorization: "Bearer " + session.access_token } : {}), ...(options.headers || {}) },
-    });
-    if (!response.ok) {
-      let detail = "";
-      try { const body = await response.json(); detail = body.message || body.error_description || body.hint || ""; } catch (_) {}
-      throw new Error("Supabase " + response.status + (detail ? ": " + detail : ""));
-    }
-    return response.status === 204 ? null : response.json();
+  function fromRow(row) {
+    return { ...row.data, dbId: row.id };
+  }
+
+  function currentRow(query, record) {
+    // Atomic comparison also covers events created before revisions existed.
+    const byId = query.eq("id", record.dbId);
+    return record.revision
+      ? byId.eq("data->>revision", record.revision)
+      : byId.is("data->>revision", null);
+  }
+
+  async function commit(query) {
+    const { data, error } = await query.select("id,data").abortSignal(AbortSignal.timeout(20000));
+    if (error) throw error;
+    if (data?.length !== 1) throw new Error("conflict");
+    return fromRow(data[0]);
   }
 
   window.ProduzCloud = {
-    isAuthenticated() {
-      return Boolean(localStorage.getItem("produz-supabase-session"));
-    },
-    async signIn(email, password) {
-      const response = await fetch(authEndpoint + "/token?grant_type=password", {
-        method: "POST",
-        headers: { apikey: key, "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+    onSession(listener) {
+      client.auth.onAuthStateChange((event, session) => {
+        // Leave the auth lock before starting queries or subscriptions.
+        setTimeout(() => listener(session?.user?.id || null), 0);
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error_description || data.msg || "Não foi possível entrar.");
-      localStorage.setItem("produz-supabase-session", JSON.stringify(data));
-      return data;
     },
+
+    async signIn(email, password) {
+      const { error } = await client.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    },
+
     async signOut() {
-      const session = JSON.parse(localStorage.getItem("produz-supabase-session") || "null");
-      if (session?.access_token) {
-        await fetch(authEndpoint + "/logout", {
-          method: "POST",
-          headers: { ...headers, Authorization: "Bearer " + session.access_token },
-        }).catch(() => {});
-      }
-      localStorage.removeItem("produz-supabase-session");
+      const { error } = await client.auth.signOut({ scope: "local" });
+      if (error) throw error;
     },
+
+    subscribe(refresh) {
+      let stopped = false;
+      let pending;
+      let fallback;
+      const changed = () => {
+        if (stopped || pending) return;
+        pending = setTimeout(() => {
+          pending = null;
+          if (!stopped) refresh();
+        }, 100);
+      };
+      const reconcile = (connected) => {
+        clearInterval(fallback);
+        // Recover a missed change after a network interruption or a sleeping tab.
+        fallback = setInterval(() => {
+          if (document.visibilityState === "visible") changed();
+        }, connected ? 60000 : 5000);
+      };
+      reconcile(false);
+      // Never apply socket payloads to the UI. Re-read the authorized rows,
+      // including when the last event was deleted on another device.
+      const database = client.channel("produz:postgres")
+        .on("postgres_changes", { event: "*", schema: "public", table: "events" }, changed)
+        .subscribe((state) => {
+          if (stopped) return;
+          reconcile(state === "SUBSCRIBED");
+          if (state === "SUBSCRIBED") changed();
+        });
+      return () => {
+        stopped = true;
+        clearTimeout(pending);
+        clearInterval(fallback);
+        client.removeChannel(database);
+      };
+    },
+
     async pull() {
-      const rows = await request("?select=data&order=created_at.asc");
-      return rows.map((row) => row.data).filter((record) => record && record.id);
-    },
-    async save(record) {
-      const filter = "?data->>id=eq." + encodeURIComponent(record.id);
-      const existing = await request(filter + "&select=id");
-      const payload = JSON.stringify(rowFor(record));
-      if (existing.length) {
-        await request(filter, { method: "PATCH", body: payload });
-      } else {
-        await request("", { method: "POST", headers: { Prefer: "return=minimal" }, body: payload });
+      const events = [];
+      const size = 500;
+      for (let start = 0; ; start += size) {
+        const { data, error } = await client.from("events").select("id,data")
+          .order("created_at").order("id").range(start, start + size - 1)
+          .abortSignal(AbortSignal.timeout(15000));
+        if (error) throw error;
+        events.push(...data.filter(row => row.data?.id).map(fromRow));
+        if (data.length < size) return events;
       }
     },
-    async remove(recordId) {
-      await request("?data->>id=eq." + encodeURIComponent(recordId), { method: "DELETE" });
+
+    save(record) {
+      const { dbId, ...data } = record;
+      const payload = rowFor({ ...data, revision: crypto.randomUUID() });
+      const events = client.from("events");
+      if (dbId) return commit(currentRow(events.update(payload), record));
+      // Reuse the same primary key on retries, including after a lost response.
+      return commit(events.insert({ ...payload, id: record.id.slice(2) }));
+    },
+
+    remove(record) {
+      return commit(currentRow(client.from("events").delete(), record));
     },
   };
 })();
