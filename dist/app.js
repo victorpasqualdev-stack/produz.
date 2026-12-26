@@ -14,7 +14,6 @@
   const eventSections = document.getElementById("eventSections");
   const mobileSections = document.getElementById("mobileSections");
   const sectionsDialog = document.getElementById("sectionsDialog");
-  const openSections = document.getElementById("openSections");
   const sidebarSections = document.getElementById("sidebarSections");
   const mobileSectionsToggle = document.getElementById("mobileSectionsToggle");
   const leaveSection = document.getElementById("leaveSection");
@@ -53,6 +52,10 @@
   let pendingDelete = null;
   let connection = null;
   let records = [];
+  const fees = window.ProduzFees({
+    content, locations, cloud, amount, todayInBrazil, escapeHTML,
+    parseCents: budget.parseUnitCents, getEvents: () => records,
+  });
   const rooms = window.ProduzRooms({
     content, escapeHTML, orderedLine, timelinePosition, timeInMinutes, formatTimeInput, saveRooms, writeError,
     getRecord: (id) => wizard?.record || records.find((record) => record.id === id),
@@ -63,6 +66,7 @@
   });
   function changeSession(userId) {
     if (userId && connection?.userId === userId) return;
+    fees.close();
     connection?.unsubscribe();
     connection = null;
     records = [];
@@ -299,7 +303,7 @@
 
   function renderSections(record) {
     eventSections.hidden = true;
-    openSections.hidden = sidebarSections.hidden = mobileSectionsToggle.hidden = !record;
+    sidebarSections.hidden = mobileSectionsToggle.hidden = !record;
     const menu = record ? '<div class="section-event"><small>Evento selecionado</small><strong>' +
       escapeHTML(record.name) + '</strong></div>' + sections.map((section) =>
       '<a class="nav-link" data-section="' + section.slug + '" href="' + escapeHTML(sectionHref(record, section)) + '"' +
@@ -311,17 +315,14 @@
 
   function openSectionMenu() {
     sectionsDialog.showModal();
-    openSections.setAttribute("aria-expanded", "true");
     sidebarSections.setAttribute("aria-expanded", "true");
     mobileSectionsToggle.setAttribute("aria-expanded", "true");
     mobileSections.querySelector('[aria-current="page"]')?.focus();
   }
-  openSections.addEventListener("click", openSectionMenu);
   sidebarSections.addEventListener("click", openSectionMenu);
   mobileSectionsToggle.addEventListener("click", openSectionMenu);
   document.getElementById("closeSections").addEventListener("click", () => sectionsDialog.close());
   sectionsDialog.addEventListener("close", () => {
-    openSections.setAttribute("aria-expanded", "false");
     sidebarSections.setAttribute("aria-expanded", "false");
     mobileSectionsToggle.setAttribute("aria-expanded", "false");
   });
@@ -356,6 +357,7 @@
     confirmModal.hidden = true;
     pendingDelete = null;
     const hash = location.hash.slice(1);
+    if (hash !== "caches") fees.close();
     const match = hash.match(/^evento\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?$/);
     let record;
     if (match) {
@@ -377,18 +379,19 @@
       renderEditor();
     } else {
       wizard = null;
-      if (record) renderDetails(record);
+      if (hash === "caches") fees.open(connection.userId);
+      else if (record) renderDetails(record);
       else renderHome(Boolean(match));
     }
 
     for (const nav of document.querySelectorAll("[data-nav]")) {
-      const active = !record && nav.dataset.nav === (wizard ? "new" : "events");
+      const active = !record && nav.dataset.nav === (wizard ? "new" : hash === "caches" ? "fees" : "events");
       nav.classList.toggle("active", active);
       if (active) nav.setAttribute("aria-current", "page");
       else nav.removeAttribute("aria-current");
     }
     document.title = record ? (fullEditor ? "Editar evento" : activeSection.label) + " · " + record.name + " — Produz" :
-      (wizard ? "Novo evento — Produz" : "Produz — Produção de eventos");
+      (wizard ? "Novo evento — Produz" : hash === "caches" ? "Meus cachês — Produz" : "Produz — Produção de eventos");
     if (focus) focusHeading();
   }
 

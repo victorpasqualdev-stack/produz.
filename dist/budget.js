@@ -98,7 +98,7 @@
     };
   }
 
-  function parseUnitCents(value) {
+  function parseUnitCents(value, max = maxUnitCents) {
     const raw = value.trim();
     if (!raw) return null;
 
@@ -109,7 +109,7 @@
     const normalized = ptBr.test(raw) ? raw.replace(/\./g, "").replace(",", ".") : raw;
     const [reais, fractional = ""] = normalized.split(".");
     const cents = Number(reais) * 100 + Number(fractional.padEnd(2, "0"));
-    return integer(cents, 0, maxUnitCents, null);
+    return integer(cents, 0, max, null);
   }
 
   function numberField(key, label, value, min = 0, max = maxQuantity, disabled = false) {
@@ -325,6 +325,7 @@
   }
 
   window.ProduzBudget = {
+    parseUnitCents,
     laserUnitCents: price.laser,
     defaultBudget,
     normalizeBudget,

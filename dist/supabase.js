@@ -56,6 +56,8 @@
     return fromRow(data[0]);
   }
 
+  const feeColumns = "id,house,fee_date,description,amount_cents,received,revision";
+
   window.ProduzCloud = {
     onSession(listener) {
       client.auth.onAuthStateChange((event, session) => {
@@ -74,7 +76,7 @@
       if (error) throw error;
     },
 
-    subscribe(refresh) {
+    subscribe(refresh, table = "events") {
       let stopped = false;
       let pending;
       let fallback;
@@ -95,8 +97,8 @@
       reconcile(false);
       // Never apply socket payloads to the UI. Re-read the authorized rows,
       // including when the last event was deleted on another device.
-      const database = client.channel("produz:postgres")
-        .on("postgres_changes", { event: "*", schema: "public", table: "events" }, changed)
+      const database = client.channel("produz:postgres:" + table)
+        .on("postgres_changes", { event: "*", schema: "public", table }, changed)
         .subscribe((state) => {
           if (stopped) return;
           reconcile(state === "SUBSCRIBED");
@@ -134,6 +136,35 @@
 
     remove(record) {
       return commit(currentRow(client.from("events").delete(), record));
+    },
+
+    async pullFees(userId) {
+      const fees = [];
+      const size = 500;
+      for (let start = 0; ; start += size) {
+        const { data, error } = await client.from("personal_fees").select(feeColumns)
+          .eq("owner_id", userId).order("fee_date", { ascending: false }).order("id")
+          .range(start, start + size - 1).abortSignal(AbortSignal.timeout(15000));
+        if (error) throw error;
+        fees.push(...data);
+        if (data.length < size) return fees;
+      }
+    },
+
+    async writeFee(userId, { id, revision }, values) {
+      const fees = client.from("personal_fees");
+      let query;
+      if (revision) {
+        const change = values === null ? fees.delete() : fees.update({ ...values, revision: crypto.randomUUID() });
+        query = change.eq("owner_id", userId).eq("id", id).eq("revision", revision);
+      } else {
+        if (!values) throw new Error("conflict");
+        query = fees.insert({ ...values, id, owner_id: userId });
+      }
+      const { data, error } = await query.select(feeColumns).abortSignal(AbortSignal.timeout(20000));
+      if (error) throw error;
+      if (data?.length !== 1) throw new Error("conflict");
+      return data[0];
     },
   };
 })();
