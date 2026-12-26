@@ -43,6 +43,10 @@
     return (type === "Equipe" ? "Equipe " : "") + artist[0];
   }
 
+  function roomLabel(room) {
+    return [room.name, ...room.joined].join(" + ");
+  }
+
   function scheduleHour(minutes) {
     const clock = ((minutes % 1440) + 1440) % 1440;
     const remainder = clock % 60;
@@ -80,9 +84,11 @@
       for (const { room } of orderedRooms(record, line)) {
         const artist = headline(record.line, room.artistId);
         if (!artist) continue;
-        const occupant = room.scheduleOccupant || defaultOccupant(artist, room.occupant);
-        const scheduleNames = [room.occupant === "Equipe" ? "Equipe " + occupant.replace(/^Equipe\s+/, "") : "Camarim " + occupant];
-        rows.push(scheduleNames.join(", "));
+        const isTeam = room.occupant === "Equipe";
+        const name = room.scheduleOccupant || artist[0];
+        const occupant = isTeam ? "Equipe " + name.replace(/^Equipe\s+/i, "") : name;
+        const timeLabel = isTeam ? occupant : "Camarim " + occupant;
+        rows.push(roomLabel(room) + " - " + occupant);
 
         // Each call belongs to the day of its show or the preceding night, even before doors open.
         const show = timelinePosition(record, artist[1]);
@@ -91,8 +97,7 @@
           const beforeShow = (timeInMinutes(artist[1]) - timeInMinutes(time) + 1440) % 1440;
           const minute = show - beforeShow;
           if (!times.has(minute)) times.set(minute, { kitchen: new Set(), delivery: new Set() });
-          const group = times.get(minute)[type];
-          for (const name of scheduleNames) group.add(name);
+          times.get(minute)[type].add(timeLabel);
         };
         addTime(room.kitchenTime, "kitchen");
         addTime(deliveryTime(artist[1]), "delivery");
@@ -140,7 +145,7 @@
       const artist = headline(record.line, room.artistId);
       const delivery = deliveryTime(artist?.[1]);
       const previousDay = delivery && delivery > artist[1];
-      const label = [room.name, ...room.joined].join(" + ");
+      const label = roomLabel(room);
       const hour = (title, value) => '<div><dt>' + title + '</dt><dd>' + escapeHTML(value || "A definir") + '</dd></div>';
       return '<article class="room-card" data-room-index="' + index + '">' +
         '<div class="room-card-head"><h3>' + escapeHTML(label) + '</h3><span class="badge planned">' + room.occupant + '</span></div>' +

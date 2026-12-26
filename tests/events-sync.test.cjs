@@ -244,6 +244,40 @@ test("Somente o banco salva eventos e as alterações chegam ao outro dispositiv
   await mobile.locator('[data-action="effects-schedule"]').click();
   const noHeadline = (await mobile.locator("#effectsScheduleText").inputValue()).replaceAll("\u00a0", " ");
   assert.equal(noHeadline, schedule.replace("| PRINCIPAL*", "| FESTIVAL*"));
+
+  await t.test("O cronograma identifica os espaços na lista e os ocupantes nos horários", async () => {
+    const data = {
+      id: "e-rooms", name: "Murilo Huff + Jeninho", date: "2026-12-26", start: "13:00", end: "22:00",
+      line: [
+        ["Lelo Rosa", "13:00", "17:00", false, "a"],
+        ["Tutu", "17:00", "18:30", false, "b"],
+        ["Jeninho", "18:30", "20:00", true, "c"],
+        ["Tedesco", "20:00", "20:30", false, "d"],
+        ["Murilo Huff", "20:30", "22:00", true, "e"],
+      ],
+      rooms: [
+        { name: "Camarim Principal", artistId: "e", kitchenTime: "17:00", observation: "Passagem de Som - 10h Sobe Café + Açúcar + Água" },
+        { name: "Camarim 7", artistId: "c", kitchenTime: "15:00" },
+        { name: "Camarim 1 e 2", artistId: "e", kitchenTime: "17:00", occupant: "Equipe" },
+      ],
+    };
+    rows = [{ id: crypto.randomUUID(), data }];
+    await mobile.goto(origin + "/#evento/e-rooms/camarins");
+    await mobile.reload();
+    await mobile.locator('[data-room-action="schedule"]').click();
+    const message = await mobile.locator("#scheduleText").inputValue();
+    assert.equal(message, [
+      "*MURILO HUFF + JENINHO - 26/12/2026*", "", "*LINE:*",
+      "13:00 - 17:00 LELO ROSA", "17:00 - 18:30 TUTU", "18:30 - 20:00 JENINHO",
+      "20:00 - 20:30 TEDESCO", "20:30 - 22:00 MURILO HUFF",
+      "", "Camarins:", "Camarim 7 - Jeninho", "Camarim Principal - Murilo Huff",
+      "Camarim 1 e 2 - Equipe Murilo Huff",
+      "", "Horários:", "*15h Cozinha sobe - Camarim Jeninho*", "16h30 Entrega camarins: Camarim Jeninho",
+      "*17h Cozinha sobe - Camarim Murilo Huff, Equipe Murilo Huff*",
+      "18h30 Entrega camarins: Camarim Murilo Huff, Equipe Murilo Huff",
+      "", "Observações:", "Murilo Huff - Passagem de Som - 10h Sobe Café + Açúcar + Água",
+    ].join("\n"));
+  });
   assert.deepEqual(writes, ["POST", "POST", "PATCH", "PATCH", "DELETE"]);
   assert.deepEqual(errors, []);
 });
